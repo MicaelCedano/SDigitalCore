@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Banknote, Loader2, X } from "lucide-react";
 import { createManualWalletCreditAction } from "../actions/manual-credit";
 
@@ -11,22 +11,41 @@ export function ManualWalletCreditModal({ userId, recipientName }: Props) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const paymentReference = useRef<string | null>(null);
 
   const submit = async (formData: FormData) => {
     setPending(true);
     setMessage(null);
-    const result = await createManualWalletCreditAction({
-      userId,
-      amount: formData.get("amount"),
-      reason: formData.get("reason"),
-      reference: formData.get("reference"),
-    });
+    try {
+      // Reuse the same reference if the administrator retries this credit.
+      paymentReference.current ??= Array.from(
+        crypto.getRandomValues(new Uint8Array(16)),
+        (byte) => byte.toString(16).padStart(2, "0"),
+      ).join("");
+      const result = await createManualWalletCreditAction({
+        userId,
+        amount: formData.get("amount"),
+        reason: formData.get("reason"),
+        reference: paymentReference.current,
+      });
+      if (result.success) {
+        setMessage(result.message ?? "Pago acreditado.");
+        window.setTimeout(() => {
+          paymentReference.current = null;
+          setAmount("");
+          setReason("");
+          setMessage(null);
+          setOpen(false);
+          setPending(false);
+        }, 1200);
+        return;
+      }
+      setMessage(result.error ?? "No se pudo acreditar el pago manual.");
+    } catch {
+      setMessage("No se pudo confirmar el pago. Revisa el historial o vuelve a intentarlo.");
+    }
     setPending(false);
-    if (result.success) {
-      setMessage(result.message ?? "Pago acreditado.");
-      setAmount("");
-      window.setTimeout(() => setOpen(false), 1200);
-    } else setMessage(result.error ?? "No se pudo acreditar el pago manual.");
   };
 
   return (
@@ -43,8 +62,7 @@ export function ManualWalletCreditModal({ userId, recipientName }: Props) {
             </div>
             <form action={submit} className="mt-5 grid gap-3">
               <label className="grid gap-1 text-xs font-bold text-slate-700">Monto (RD$)<input name="amount" type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="Ej. 1600" required className="rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
-              <label className="grid gap-1 text-xs font-bold text-slate-700">Motivo<textarea name="reason" required minLength={10} placeholder="Ej. Compensación por revisión QC no acreditada" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" rows={3} /></label>
-              <label className="grid gap-1 text-xs font-bold text-slate-700">Referencia única<input name="reference" required pattern="[a-zA-Z0-9_-]+" placeholder="Ej. compensacion-alberto-20260831" className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm" /></label>
+              <label className="grid gap-1 text-xs font-bold text-slate-700">Motivo<textarea name="reason" required minLength={10} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Ej. Compensación por revisión QC no acreditada" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" rows={3} /></label>
               {message ? <p className="rounded-lg bg-slate-50 p-3 text-xs font-semibold text-slate-700">{message}</p> : null}
               <button type="submit" disabled={pending || !amount} className="mt-2 inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Banknote className="h-4 w-4" />} {pending ? "Acreditando..." : amount ? `Confirmar RD$${Number(amount).toLocaleString("es-DO")}` : "Escribe el monto"}</button>
             </form>
