@@ -83,6 +83,7 @@ export function WarrantyDashboard({
   quickCases,
   canCreate,
   canTransition,
+  canConfirmNewFault,
 }: {
   initialCases: CaseRow[];
   total: number;
@@ -92,6 +93,7 @@ export function WarrantyDashboard({
   quickCases: Partial<Record<WarrantyFlowOperation, WarrantyFlowCase[]>>;
   canCreate: boolean;
   canTransition: boolean;
+  canConfirmNewFault: boolean;
 }) {
   const [rows, setRows] = useState(initialCases);
   const [totalRows, setTotalRows] = useState(total);
@@ -256,6 +258,7 @@ export function WarrantyDashboard({
           </p>
         </div>
         <WarrantyQuickActions
+          canConfirmNewFault={canConfirmNewFault}
           cases={quickCases}
           canCreate={canCreate}
           canTransition={canTransition}
@@ -545,6 +548,7 @@ export function WarrantyDashboard({
 
       <WarrantyCaseDetailDrawer
         item={selectedCase}
+        canConfirmNewFault={canConfirmNewFault}
         onClose={() => setSelectedCase(null)}
       />
     </div>

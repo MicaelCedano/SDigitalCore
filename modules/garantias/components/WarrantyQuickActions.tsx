@@ -19,10 +19,12 @@ export function WarrantyQuickActions({
   cases,
   canCreate,
   canTransition,
+  canConfirmNewFault,
 }: {
   cases: Partial<Record<WarrantyFlowOperation, WarrantyFlowCase[]>>;
   canCreate: boolean;
   canTransition: boolean;
+  canConfirmNewFault: boolean;
 }) {
   const [openOperation, setOpenOperation] = useState<WarrantyFlowOperation | null>(null);
   const [initialSelected, setInitialSelected] = useState<string[]>([]);
@@ -263,6 +265,7 @@ export function WarrantyQuickActions({
             </div>
             <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-white">
               <WarrantyFlow
+                canConfirmNewFault={canConfirmNewFault}
                 operation={active.operation}
                 cases={activeCases}
                 defaultCounterparty={defaultCounterparty}

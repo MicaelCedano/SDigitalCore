@@ -1,13 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2, Send, UserRoundCheck, X, Wrench } from "lucide-react";
+import { confirmAssignedWarrantyNewFault } from "@/modules/garantias/actions/warranty";
 import { getRepairTechniciansAction, sendCasesToRepairsAction } from "@/modules/reparaciones/actions/repairs";
 
-export function SendToRepairsButton({ caseCode, disabled = false }: { caseCode: string; disabled?: boolean }) {
+export function SendToRepairsButton({ caseCode, canConfirmNewFault = false, confirmAssigned = false }: {
+  caseCode: string;
+  canConfirmNewFault?: boolean;
+  confirmAssigned?: boolean;
+}) {
+  const router = useRouter();
+  const label = confirmAssigned ? "Confirmar reingreso por falla nueva" : "Enviar a Reparaciones";
   const [open, setOpen] = useState(false);
-  const [technicians, setTechnicians] = useState<any[]>([]);
+  const [technicians, setTechnicians] = useState<{ id: string; name: string | null; username: string | null; roleCode: string | null }[]>([]);
   const [technicianId, setTechnicianId] = useState("");
+  const [newFault, setNewFault] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [messageTone, setMessageTone] = useState<"ok" | "error">("ok");
@@ -26,6 +35,8 @@ export function SendToRepairsButton({ caseCode, disabled = false }: { caseCode: 
     setOpen(true);
     setMessage("");
     setTechnicianId("");
+    setNewFault(false);
+    if (confirmAssigned) return;
     setLoadingList(true);
     const res = await getRepairTechniciansAction();
     setLoadingList(false);
@@ -39,14 +50,16 @@ export function SendToRepairsButton({ caseCode, disabled = false }: { caseCode: 
   }
 
   async function handleSend() {
-    if (!technicianId) {
+    if (!confirmAssigned && !technicianId) {
       setMessageTone("error");
       setMessage("Selecciona el técnico de reparaciones.");
       return;
     }
     setBusy(true);
     setMessage("");
-    const res = await sendCasesToRepairsAction({ caseCodes: [caseCode], technicianId });
+    const res = confirmAssigned
+      ? await confirmAssignedWarrantyNewFault({ caseCodes: [caseCode] })
+      : await sendCasesToRepairsAction({ caseCodes: [caseCode], technicianId, newFaultCaseCodes: newFault ? [caseCode] : undefined });
     setBusy(false);
     if (!res.success) {
       setMessageTone("error");
@@ -54,8 +67,9 @@ export function SendToRepairsButton({ caseCode, disabled = false }: { caseCode: 
       return;
     }
     setMessageTone("ok");
-    setMessage(`Caso enviado a reparaciones. Documento ${(res.data as any)?.documentCode ?? ""} generado.`);
+    setMessage(confirmAssigned ? "Reingreso por falla nueva confirmado." : `Caso enviado a reparaciones. Documento ${res.data.documentCode} generado.`);
     window.dispatchEvent(new Event("warranty-data-changed"));
+    router.refresh();
     setTimeout(() => setOpen(false), 900);
   }
 
@@ -64,11 +78,9 @@ export function SendToRepairsButton({ caseCode, disabled = false }: { caseCode: 
       <button
         type="button"
         onClick={openModal}
-        disabled={disabled}
         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#5750f1]/30 bg-[#5750f1]/10 px-5 py-2.5 text-sm font-bold text-[#5750f1] transition hover:bg-[#5750f1]/20 disabled:cursor-not-allowed disabled:opacity-50"
-        title="Enviar este caso al módulo de Reparaciones"
       >
-        <Wrench size={16} /> Enviar a Reparaciones
+        <Wrench size={16} /> {label}
       </button>
 
       {open && (
@@ -78,14 +90,14 @@ export function SendToRepairsButton({ caseCode, disabled = false }: { caseCode: 
             if (event.target === event.currentTarget && !busy) setOpen(false);
           }}
         >
-          <section className="w-full max-w-md rounded-3xl border border-slate-200 bg-white shadow-[0_28px_80px_-24px_rgba(15,23,42,0.55)]">
+          <section role="dialog" aria-modal="true" aria-label={label} className="w-full max-w-md rounded-3xl border border-slate-200 bg-white shadow-[0_28px_80px_-24px_rgba(15,23,42,0.55)]">
             <header className="flex items-center justify-between gap-4 border-b border-slate-200 bg-slate-50/80 px-6 py-4">
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#5750f1]/20 bg-[#5750f1]/10 text-[#5750f1]">
                   <Send size={18} />
                 </span>
                 <div>
-                  <h2 className="text-base font-black tracking-tight text-slate-900">Enviar a Reparaciones</h2>
+                  <h2 className="text-base font-black tracking-tight text-slate-900">{label}</h2>
                   <p className="text-[11px] text-slate-500 font-mono">{caseCode}</p>
                 </div>
               </div>
@@ -101,6 +113,10 @@ export function SendToRepairsButton({ caseCode, disabled = false }: { caseCode: 
             </header>
 
             <div className="space-y-4 px-6 py-5">
+              {confirmAssigned && (
+                <p className="text-sm text-slate-700">Confirma que la falla registrada en este ingreso es distinta a la que se reparó anteriormente.</p>
+              )}
+              {!confirmAssigned && (
               <div>
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Técnico de reparaciones</p>
                 {loadingList ? (
@@ -139,6 +155,14 @@ export function SendToRepairsButton({ caseCode, disabled = false }: { caseCode: 
                   </div>
                 )}
               </div>
+              )}
+
+              {!confirmAssigned && canConfirmNewFault && (
+                <label className="flex items-start gap-2 text-sm text-slate-700">
+                  <input type="checkbox" checked={newFault} onChange={(event) => setNewFault(event.target.checked)} className="mt-1 accent-[#5750f1]" />
+                  El equipo reingresó por una falla distinta a la reparación anterior.
+                </label>
+              )}
 
               {message && (
                 <p
@@ -164,11 +188,11 @@ export function SendToRepairsButton({ caseCode, disabled = false }: { caseCode: 
               <button
                 type="button"
                 onClick={handleSend}
-                disabled={busy || technicians.length === 0}
+                disabled={busy || (messageTone === "ok" && Boolean(message)) || (!confirmAssigned && (loadingList || !technicianId))}
                 className="inline-flex items-center gap-2 rounded-xl bg-[#5750f1] px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-[#5750f1]/20 transition hover:bg-[#463ec5] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send size={15} />}
-                {busy ? "Enviando..." : "Enviar a Reparaciones"}
+                {busy ? "Guardando..." : confirmAssigned ? "Confirmar falla nueva" : "Enviar a Reparaciones"}
               </button>
             </footer>
           </section>

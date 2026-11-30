@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { requirePermission } from "@/lib/auth/helpers";
+import { can, getPersistedCurrentUser, requirePermission } from "@/lib/auth/helpers";
 import { getWarrantyDashboardStats, listWarrantyCases } from "@/modules/garantias/actions/warranty";
 import { WarrantyDashboard } from "@/modules/garantias/components/WarrantyDashboard";
-import { can } from "@/lib/auth/helpers";
 import { prisma } from "@/lib/db/prisma";
 import type { WarrantyStatus } from "@prisma/client";
 import type { WarrantyFlowCase } from "@/modules/garantias/components/WarrantyFlow";
@@ -11,7 +10,7 @@ export const metadata: Metadata = { title: "Gestión de Garantías" };
 
 export default async function GarantiasPage() {
   await requirePermission("warranties.read");
-  const [cases, stats, canTransition, canCreate] = await Promise.all([listWarrantyCases({ pageSize: 25 }), getWarrantyDashboardStats(), can("warranties.transition"), can("warranties.create")]);
+  const [cases, stats, canTransition, canCreate, user] = await Promise.all([listWarrantyCases({ pageSize: 25 }), getWarrantyDashboardStats(), can("warranties.transition"), can("warranties.create"), getPersistedCurrentUser()]);
   if (!cases.success) throw new Error(cases.error);
   if (!stats.success) throw new Error(stats.error);
 
@@ -25,7 +24,7 @@ export default async function GarantiasPage() {
       where: { archivedAt: null, status: { in: eligibleStatuses } },
       orderBy: { entryDate: "asc" },
       take: 500,
-      select: { id: true, caseCode: true, imei: true, model: true, clientName: true, status: true, assignedTechnicianName: true, currentSupplierName: true },
+      select: { id: true, caseCode: true, imei: true, model: true, clientName: true, problem: true, status: true, assignedTechnicianName: true, currentSupplierName: true },
     });
     for (const [operation, statuses] of Object.entries(eligible)) {
       quickCases[operation] = quickRows.filter((row) => statuses.includes(row.status));
@@ -42,6 +41,7 @@ export default async function GarantiasPage() {
       quickCases={quickCases}
       canCreate={canCreate}
       canTransition={canTransition}
+      canConfirmNewFault={canTransition && user?.roleCode === "QC"}
     />
   );
 }

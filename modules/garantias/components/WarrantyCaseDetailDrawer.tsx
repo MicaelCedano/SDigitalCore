@@ -50,9 +50,11 @@ function formatDate(value: string | Date) {
 export function WarrantyCaseDetailDrawer({
   item,
   onClose,
+  canConfirmNewFault,
 }: {
   item: DetailCaseRow | null;
   onClose: () => void;
+  canConfirmNewFault: boolean;
 }) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const copyResetTimer = useRef<number | null>(null);
@@ -347,8 +349,11 @@ export function WarrantyCaseDetailDrawer({
           <div className="flex flex-wrap items-center gap-2">
             <WarrantyCaseEditButton item={item} />
             <WarrantyArchiveButton caseCode={item.caseCode} archived={Boolean(item.archivedAt)} />
-            {(item.status === "RECEIVED" || item.status === "RECEIVED_FROM_SUPPLIER") && (
-              <SendToRepairsButton caseCode={item.caseCode} />
+            {!item.archivedAt && (item.status === "RECEIVED" || item.status === "RECEIVED_FROM_SUPPLIER") && (
+              <SendToRepairsButton key={item.caseCode} caseCode={item.caseCode} canConfirmNewFault={canConfirmNewFault} />
+            )}
+            {!item.archivedAt && item.status === "IN_REPAIR" && canConfirmNewFault && (
+              <SendToRepairsButton key={`${item.caseCode}-assigned`} caseCode={item.caseCode} confirmAssigned />
             )}
           </div>
           <Link

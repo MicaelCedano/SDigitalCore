@@ -9,11 +9,13 @@ import { nextOperationalNumber } from "@/lib/db/daily-sequence";
 import { santoDomingoDateString } from "@/modules/garantias/lib/document-number";
 import { createEvent } from "@/modules/garantias/actions/warranty";
 import { assignCasesToTechnician } from "@/modules/garantias/actions/warranty";
+import { findActiveRepairItems, isEarlierRepair, matchesNewFaultConfirmation, newFaultEventFilter, normalizeRepairIdentifier } from "@/modules/reparaciones/lib/reentry";
 import { revalidatePath } from "next/cache";
 
 const REPAIR_RATE_FALLBACK = 50; // RD$ por equipo reparado (fórmula SDigitalSystem)
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
+class RepairReportError extends Error {}
 
 const ok = <T>(data: T): Result<T> => ({ success: true, data });
 const fail = (error: unknown): Result<never> => {
@@ -56,7 +58,7 @@ const repairDashboardInputSchema = z.object({
 
 export async function getRepairTechniciansAction() {
   try {
-    await requirePermission("reparaciones.read");
+    await requirePermission("warranties.transition");
     const technicians = await prisma.user.findMany({
       where: { status: "ACTIVE", allowedModules: { has: "reparaciones" } },
       select: { id: true, name: true, username: true, roleCode: true },
@@ -73,12 +75,16 @@ export async function getRepairTechniciansAction() {
  * (status → IN_REPAIR + assignedTechnicianId + documento TECN).
  * Reutiliza el flujo de garantías (assign) con technicianId.
  */
-export async function sendCasesToRepairsAction(input: { caseCodes: string[]; technicianId: string }): Promise<Result<{ documentCode: string; status: string }>> {
+export async function sendCasesToRepairsAction(input: { caseCodes: string[]; technicianId: string; newFaultCaseCodes?: string[] }): Promise<Result<{ documentCode: string; status: string }>> {
   try {
     await requirePermission("warranties.transition");
-    const parsed = z.object({ caseCodes: z.array(z.string().min(1)).min(1).max(100), technicianId: z.string().min(1) }).safeParse(input);
+    const parsed = z.object({
+      caseCodes: z.array(z.string().min(1)).min(1).max(100),
+      technicianId: z.string().min(1),
+      newFaultCaseCodes: z.array(z.string().min(1)).max(100).optional(),
+    }).safeParse(input);
     if (!parsed.success) return { success: false, error: "Datos inválidos." };
-    const result = await assignCasesToTechnician({ caseCodes: parsed.data.caseCodes, technicianId: parsed.data.technicianId });
+    const result = await assignCasesToTechnician(parsed.data);
     if (!result.success) return result;
     if (!result.data.documentCode) return { success: false, error: "No se generó el documento de entrega a reparaciones." };
     return ok({ documentCode: result.data.documentCode, status: result.data.status });
@@ -202,17 +208,19 @@ export async function getRepairDashboardAction(input?: unknown): Promise<Result<
 
 // ============================================================
 // Reporte de trabajo realizado (técnico)
-// Fórmula System (reportarTrabajosRealizados): anti-doble-pago por IMEI.
+// Los reingresos por falla nueva requieren confirmación de QC en el caso asignado.
 // ============================================================
 
 const repairItemSchema = z.object({
-  imei: z.string().trim().min(5, "IMEI/SN requerido").max(40),
+  imei: z.string().trim().min(1, "IMEI/SN requerido").max(80),
   marca: z.string().trim().max(120).optional(),
   modelo: z.string().trim().max(120).optional(),
-  problema: z.string().trim().min(3, "Describa el problema").max(1000),
-  cliente: z.string().trim().min(2, "Nombre de cliente requerido").max(160),
+  problema: z.string().trim().min(1, "Describa el problema").max(1000),
+  cliente: z.string().trim().min(1, "Nombre de cliente requerido").max(160),
   resultado: z.enum(["REPAIRED", "UNREPAIRED"]).default("REPAIRED"),
-  warrantyCaseId: z.string().optional(),
+  warrantyCaseId: z.string().min(1).optional(),
+}).refine((item) => item.warrantyCaseId || (item.imei.length >= 5 && item.imei.length <= 40 && item.problema.length >= 3 && item.cliente.length >= 2), {
+  message: "Revisa el IMEI o serial, el problema y el cliente del reporte directo.",
 });
 
 const reportRepairWorkSchema = z.object({
@@ -231,46 +239,59 @@ export async function reportRepairWorkAction(input: unknown): Promise<Result<{ j
     // 1. Duplicados dentro de la misma lista
     const seen = new Set<string>();
     for (const item of items) {
-      const key = item.imei.toUpperCase();
+      const key = normalizeRepairIdentifier(item.imei);
       if (seen.has(key)) return { success: false, error: `El IMEI "${item.imei}" está duplicado en este reporte.` };
       seen.add(key);
     }
     const cleanImeis = Array.from(seen);
 
-    // 2. Anti-doble-pago: IMEI ya reportado (pendiente de pago) o ya pagado
-    const existing = await prisma.repairJobItem.findMany({
-      where: {
-        job: { status: { in: [RepairJobStatus.PENDING_PAYMENT, RepairJobStatus.PAID] } },
-        OR: cleanImeis.map((imei) => ({ imei: { equals: imei, mode: "insensitive" as const } })),
-      },
-      select: { imei: true, job: { select: { jobCode: true, status: true } } },
-    });
-    if (existing.length > 0) {
-      const first = existing[0];
-      const msg = first.job.status === "PAID"
-        ? `El equipo con IMEI "${first.imei}" ya fue reportado y pagado anteriormente (${first.job.jobCode}).`
-        : `El IMEI "${first.imei}" ya fue reportado y está pendiente de pago (${first.job.jobCode}).`;
-      return { success: false, error: msg };
-    }
-
-    // 3. Validar que los warranty cases referenciados me pertenecen y están IN_REPAIR
-    const caseIds = items.map((i) => i.warrantyCaseId).filter((v): v is string => Boolean(v));
-    let linkedCases: { id: string; caseCode: string }[] = [];
-    if (caseIds.length > 0) {
-      linkedCases = await prisma.warrantyCase.findMany({
-        where: { id: { in: caseIds }, assignedTechnicianId: technicianId, status: "IN_REPAIR", archivedAt: null },
-        select: { id: true, caseCode: true },
-      });
-      if (linkedCases.length !== new Set(caseIds).size) {
-        return { success: false, error: "Uno o más casos de garantía no están asignados a ti o ya no están en reparación." };
-      }
-    }
-
-    // 4. Tarifa vigente del técnico
-    const rate = await prisma.technicianRepairRate.findUnique({ where: { technicianId } });
-    const montoPorEquipo = rate?.activo ? Number(rate.montoPorReparacion) : REPAIR_RATE_FALLBACK;
+    const caseIds = items.map((item) => item.warrantyCaseId).filter((id): id is string => Boolean(id));
+    if (new Set(caseIds).size !== caseIds.length) return { success: false, error: "Hay casos de garantía repetidos en este reporte." };
 
     const result = await prisma.$transaction(async (tx) => {
+      const linkedCases = caseIds.length > 0 ? await tx.warrantyCase.findMany({
+        where: { id: { in: caseIds }, assignedTechnicianId: technicianId, status: "IN_REPAIR", archivedAt: null },
+        select: {
+          id: true, caseCode: true, imei: true, problem: true, createdAt: true, createdById: true,
+          updatedAt: true, model: true, clientName: true,
+          events: { where: newFaultEventFilter, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1, select: { id: true, afterData: true } },
+        },
+      }) : [];
+      const casesById = new Map(linkedCases.map((item) => [item.id, item]));
+      if (casesById.size !== caseIds.length) {
+        throw new RepairReportError("Uno o más casos de garantía no están asignados a ti o ya no están en reparación.");
+      }
+
+      const history = await findActiveRepairItems(tx, cleanImeis, caseIds);
+      const confirmedReentries: { caseCode: string; confirmationEventId: string }[] = [];
+      for (const item of items) {
+        const identifier = normalizeRepairIdentifier(item.imei);
+        const linked = item.warrantyCaseId ? casesById.get(item.warrantyCaseId) : undefined;
+        if (linked && normalizeRepairIdentifier(linked.imei) !== identifier) {
+          throw new RepairReportError(`El IMEI o serial no coincide con el caso ${linked.caseCode}.`);
+        }
+        const priorItems = history.filter((prior) => normalizeRepairIdentifier(prior.imei) === identifier ||
+          (linked && prior.warrantyCaseId === linked.id));
+        if (priorItems.length === 0) continue;
+
+        const confirmation = linked?.events[0];
+        if (linked && confirmation && matchesNewFaultConfirmation(confirmation.afterData, linked, technicianId) &&
+          priorItems.every((prior) => isEarlierRepair(prior, linked))) {
+          confirmedReentries.push({ caseCode: linked.caseCode, confirmationEventId: confirmation.id });
+          continue;
+        }
+
+        const duplicate = linked ? priorItems.find((prior) => !isEarlierRepair(prior, linked)) : priorItems[0];
+        if (duplicate) {
+          const status = duplicate.job.status === "PAID" ? "pagado" : "pendiente de pago";
+          throw new RepairReportError(`El IMEI o serial "${item.imei}" ya figura en el reporte ${duplicate.job.jobCode} (${status}).`);
+        }
+        throw new RepairReportError(`El caso ${linked?.caseCode} tiene una reparación anterior. Pide a QC que confirme el reingreso por falla nueva en Garantías.`);
+      }
+
+      const rate = await tx.technicianRepairRate.findUnique({ where: { technicianId } });
+      const montoPorEquipo = rate?.activo ? Number(rate.montoPorReparacion) : REPAIR_RATE_FALLBACK;
+      const montoTotal = items.filter((item) => item.resultado === "REPAIRED").length * montoPorEquipo;
       const jobCode = await nextOperationalNumber(tx, "REPAIR_JOB", "REP");
       const job = await tx.repairJob.create({
         data: {
@@ -279,23 +300,24 @@ export async function reportRepairWorkAction(input: unknown): Promise<Result<{ j
           observaciones: observaciones || null,
           totalEquipos: items.length,
           montoPorEquipo,
-          montoTotal: items.filter((item) => item.resultado === "REPAIRED").length * montoPorEquipo,
+          montoTotal,
         },
       });
 
       await tx.repairJobItem.createMany({
-        data: items.map((item) => ({
-          jobId: job.id,
-          // Guardar el identificador normalizado evita que un mismo IMEI/SN
-          // se cuele después por diferencias de espacios o mayúsculas.
-          imei: item.imei.trim().toUpperCase(),
-          marca: item.marca || null,
-          modelo: item.modelo || null,
-          problema: item.problema,
-          cliente: item.cliente,
-          resultado: item.resultado,
-          warrantyCaseId: item.warrantyCaseId || null,
-        })),
+        data: items.map((item) => {
+          const linked = item.warrantyCaseId ? casesById.get(item.warrantyCaseId) : undefined;
+          return {
+            jobId: job.id,
+            imei: normalizeRepairIdentifier(item.imei),
+            marca: item.marca || null,
+            modelo: linked?.model ?? (item.modelo || null),
+            problema: linked?.problem ?? item.problema,
+            cliente: linked?.clientName ?? item.cliente,
+            resultado: item.resultado,
+            warrantyCaseId: linked?.id ?? null,
+          };
+        }),
       });
 
       // 5. Cada caso vinculado conserva su resultado: reparado o no reparado.
@@ -304,16 +326,16 @@ export async function reportRepairWorkAction(input: unknown): Promise<Result<{ j
         const actorName = actor.name ?? actor.email ?? "Técnico";
         for (const item of items) {
           if (!item.warrantyCaseId) continue;
-          const linked = linkedCases.find((c) => c.id === item.warrantyCaseId);
+          const linked = casesById.get(item.warrantyCaseId);
           if (!linked) continue;
           const repaired = item.resultado === "REPAIRED";
           const toStatus = repaired ? "TECHNICIAN_REPORTED_REPAIRED" : "TECHNICIAN_REPORTED_UNREPAIRED";
           const eventType = repaired ? "TECHNICIAN_REPORTED_REPAIRED" : "TECHNICIAN_REPORTED_UNREPAIRED";
           const updatedCase = await tx.warrantyCase.updateMany({
-            where: { id: linked.id, status: "IN_REPAIR" },
+            where: { id: linked.id, status: "IN_REPAIR", assignedTechnicianId: technicianId, archivedAt: null, updatedAt: linked.updatedAt },
             data: { status: toStatus, updatedById: actor.id },
           });
-          if (updatedCase.count !== 1) throw new Error(`El caso ${linked.caseCode} cambió mientras se reportaba. Recarga e inténtalo nuevamente.`);
+          if (updatedCase.count !== 1) throw new RepairReportError(`El caso ${linked.caseCode} cambió mientras se reportaba. Recarga e inténtalo nuevamente.`);
           await createEvent(tx, linked.id, actor, eventType, {
             fromStatus: "IN_REPAIR",
             toStatus,
@@ -328,7 +350,7 @@ export async function reportRepairWorkAction(input: unknown): Promise<Result<{ j
             module: "reparaciones",
             entityType: "RepairJob",
             entityId: job.id,
-            afterData: { jobCode, items: items.length, linkedCases: linkedCases.map((c) => c.caseCode), documentCodes },
+            afterData: { jobCode, items: items.length, linkedCases: linkedCases.map((c) => c.caseCode), documentCodes, confirmedReentries },
           },
         });
       } else {
@@ -344,14 +366,17 @@ export async function reportRepairWorkAction(input: unknown): Promise<Result<{ j
         });
       }
 
-      return { job, jobCode, documentCodes };
-    });
+      return { jobId: job.id, jobCode, montoPorEquipo, montoTotal, documentCodes };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     revalidatePath("/reparaciones");
     revalidatePath("/garantias");
-    const reparados = items.filter((item) => item.resultado === "REPAIRED").length;
-    return ok({ jobId: result.job.id, jobCode: result.jobCode, montoPorEquipo, montoTotal: reparados * montoPorEquipo, documentCodes: result.documentCodes });
+    return ok(result);
   } catch (error) {
+    if (error instanceof RepairReportError) return { success: false, error: error.message };
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      return { success: false, error: "Otro reporte se guardó al mismo tiempo. Inténtalo de nuevo para validar los equipos actualizados." };
+    }
     return fail(error);
   }
 }

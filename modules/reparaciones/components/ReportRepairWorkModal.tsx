@@ -54,7 +54,8 @@ export function ReportRepairWorkModal({
     }));
 
     if (cleaned.length === 0) return setError("Debe agregar al menos un equipo.");
-    const invalid = cleaned.find((item) => item.imei.length < 5 || item.problema.length < 3 || item.cliente.length < 2);
+    const invalid = cleaned.find((item) => !item.warrantyCaseId &&
+      (item.imei.length < 5 || item.imei.length > 40 || item.problema.length < 3 || item.cliente.length < 2));
     if (invalid) return setError("Completa IMEI, problema y cliente en todos los equipos.");
 
     setBusy(true);

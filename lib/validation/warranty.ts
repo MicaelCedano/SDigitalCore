@@ -63,6 +63,7 @@ export const flowSchema = caseCodesSchema.extend({
   counterpartyName: optionalText(160),
   reason: optionalText(1000),
   technicianId: z.string().optional(),
+  newFaultCaseCodes: z.array(text("Código", 40)).max(500).optional(),
   receiveResult: z.enum(["REPAIRED", "UNREPAIRED"]).optional(),
   caseObservations: z.record(z.string(), z.string().trim().max(1000)).optional(),
 });

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { can, requirePermission } from "@/lib/auth/helpers";
+import { can, getPersistedCurrentUser, requirePermission } from "@/lib/auth/helpers";
 import { getWarrantyCase } from "@/modules/garantias/actions/warranty";
 import { WarrantyStatusBadge } from "@/modules/garantias/components/WarrantyStatusBadge";
 import { WarrantyArchiveButton } from "@/modules/garantias/components/WarrantyArchiveButton";
 import { formatDateRD, formatDateTimeRD } from "@/lib/utils/format";
 import { WARRANTY_DOCUMENT_LABELS, WARRANTY_EVENT_LABELS, WARRANTY_STATUS_LABELS } from "@/modules/garantias/lib/status-machine";
 import { WarrantyCaseEditButton } from "@/modules/garantias/components/WarrantyCaseEditButton";
+import { SendToRepairsButton } from "@/modules/reparaciones/components/SendToRepairsButton";
 
 export default async function WarrantyCasePage({ params }: { params: Promise<{ caseCode: string }> }) {
   await requirePermission("warranties.read");
@@ -16,11 +17,14 @@ export default async function WarrantyCasePage({ params }: { params: Promise<{ c
   const item = result.data as any;
   const canArchive = await can("warranties.archive");
   const canUpdate = await can("warranties.update");
+  const canConfirmNewFault = !item.archivedAt && item.status === "IN_REPAIR" &&
+    (await getPersistedCurrentUser())?.roleCode === "QC" && await can("warranties.transition");
 
   return <div className="mx-auto max-w-[1000px] space-y-5">
     <Link href="/garantias" className="text-sm font-medium text-indigo-600">← Volver a garantías</Link>
     {item.archivedAt && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><strong>Caso archivado.</strong> Se conserva para consulta y puede restaurarse si no existe otro caso abierto con el mismo IMEI.</div>}
     <section className="enterprise-panel p-6">
+      {canConfirmNewFault && <div className="mb-4"><SendToRepairsButton caseCode={item.caseCode} confirmAssigned /></div>}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div><p className="font-mono text-sm font-bold text-indigo-600">{item.caseCode}</p><h1 className="mt-1 text-2xl font-bold text-[#101828]">{item.clientName}</h1><p className="mt-1 text-sm text-[#667085]">Ingreso: {formatDateRD(item.entryDate)} · Registrado: {formatDateTimeRD(item.createdAt)}</p></div><div className="flex flex-wrap items-center gap-2"><WarrantyStatusBadge status={item.status} />{canUpdate && !item.archivedAt && <WarrantyCaseEditButton item={{ caseCode: item.caseCode, clientName: item.clientName, model: item.model, imei: item.imei, problem: item.problem }} />}{canArchive && <WarrantyArchiveButton caseCode={item.caseCode} archived={Boolean(item.archivedAt)} />}</div></div>
       <div className="mt-6 grid gap-5 border-t border-[#e4e7ec] pt-5 sm:grid-cols-2"><div><p className="text-xs font-semibold uppercase text-[#98a2b3]">Equipo</p><p className="mt-1 font-semibold text-[#344054]">{item.model}</p><p className="font-mono text-sm text-[#667085]">{item.imei}</p></div><div><p className="text-xs font-semibold uppercase text-[#98a2b3]">Problema reportado</p><p className="mt-1 whitespace-pre-wrap text-sm text-[#344054]">{item.problem}</p></div>{(item.assignedTechnicianName || item.currentSupplierName) && <div className="sm:col-span-2"><p className="text-xs font-semibold uppercase text-[#98a2b3]">Custodia actual</p><p className="mt-1 text-sm font-semibold text-[#344054]">{item.assignedTechnicianName ? `Técnico: ${item.assignedTechnicianName}` : `Suplidor: ${item.currentSupplierName}`}</p></div>}</div>
     </section>

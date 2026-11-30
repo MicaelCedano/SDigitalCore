@@ -1,4 +1,4 @@
-import { requirePermission } from "@/lib/auth/helpers";
+import { getPersistedCurrentUser, requirePermission } from "@/lib/auth/helpers";
 import { prisma } from "@/lib/db/prisma";
 import { WarrantyFlow } from "@/modules/garantias/components/WarrantyFlow";
 import type { WarrantyStatus } from "@prisma/client";
@@ -10,7 +10,7 @@ export async function renderWarrantyFlow(operation: Operation) {
   const cases = await prisma.warrantyCase.findMany({
     where: { archivedAt: null, status: { in: eligible[operation] } },
     orderBy: { entryDate: "asc" },
-    select: { id: true, caseCode: true, imei: true, model: true, clientName: true, status: true, assignedTechnicianName: true, currentSupplierName: true },
+    select: { id: true, caseCode: true, imei: true, model: true, clientName: true, problem: true, status: true, assignedTechnicianName: true, currentSupplierName: true },
   });
   const sandy = operation === "assign" || operation === "receiveTech"
     ? await prisma.user.findFirst({
@@ -26,5 +26,6 @@ export async function renderWarrantyFlow(operation: Operation) {
     : null;
   const defaultCounterparty = sandy?.name || sandy?.username || undefined;
 
-  return <div className="mx-auto max-w-[1000px]"><WarrantyFlow operation={operation} cases={cases} defaultCounterparty={defaultCounterparty} /></div>;
+  const canConfirmNewFault = operation === "assign" && (await getPersistedCurrentUser())?.roleCode === "QC";
+  return <div className="mx-auto max-w-[1000px]"><WarrantyFlow operation={operation} cases={cases} defaultCounterparty={defaultCounterparty} canConfirmNewFault={canConfirmNewFault} /></div>;
 }

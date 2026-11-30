@@ -33,6 +33,7 @@ export type WarrantyFlowCase = {
   imei: string;
   model: string;
   clientName: string;
+  problem?: string;
   status: string;
   assignedTechnicianName?: string | null;
   currentSupplierName?: string | null;
@@ -129,18 +130,21 @@ export function WarrantyFlow({
   embedded = false,
   defaultCounterparty = "",
   initialSelectedCases = [],
+  canConfirmNewFault = false,
 }: {
   operation: WarrantyFlowOperation;
   cases: WarrantyFlowCase[];
   embedded?: boolean;
   defaultCounterparty?: string;
   initialSelectedCases?: string[];
+  canConfirmNewFault?: boolean;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>(initialSelectedCases);
   const [counterparty, setCounterparty] = useState(defaultCounterparty);
   const [reason, setReason] = useState("");
   const [caseObservations, setCaseObservations] = useState<Record<string, string>>({});
+  const [newFaults, setNewFaults] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState("");
   const [counterpartyFilter, setCounterpartyFilter] = useState("ALL");
   const [resultFilter, setResultFilter] = useState<"ALL" | "REPAIRED" | "UNREPAIRED">("ALL");
@@ -219,6 +223,8 @@ export function WarrantyFlow({
         .filter((item): item is WarrantyFlowCase => Boolean(item)),
     [cases, selected]
   );
+  const allowNewFault = operation === "assign" && canConfirmNewFault;
+  const newFaultCaseCodes = allowNewFault ? selected.filter((code) => newFaults[code]) : [];
 
   const allVisibleSelected =
     visibleCases.length > 0 && visibleCases.every((item) => selected.includes(item.caseCode));
@@ -285,6 +291,7 @@ export function WarrantyFlow({
       reason,
       receiveResult: operation === "receiveTech" ? receiveResult : undefined,
       caseObservations: operation === "receiveTech" ? caseObservations : undefined,
+      newFaultCaseCodes: newFaultCaseCodes.length > 0 ? newFaultCaseCodes : undefined,
     };
     const result =
       operation === "assign"
@@ -306,6 +313,7 @@ export function WarrantyFlow({
     setSelected([]);
     setReason("");
     setCaseObservations({});
+    setNewFaults({});
     setCounterparty("");
     setResultFilter("ALL");
     setReceiveResult("REPAIRED");
@@ -676,7 +684,7 @@ export function WarrantyFlow({
               {selectedCases.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setSelected([])}
+                  onClick={() => { setSelected([]); setNewFaults({}); }}
                   className="text-xs font-medium text-slate-400 hover:text-red-600"
                 >
                   Limpiar todo
@@ -707,13 +715,31 @@ export function WarrantyFlow({
                       <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
                         IMEI / Serial {item.imei} · {item.clientName}
                       </p>
+                      {allowNewFault && (
+                        <div className="mt-1 space-y-1">
+                          <p className="text-xs text-slate-600">{item.problem}</p>
+                          <label className="flex items-start gap-2 text-xs font-medium text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(newFaults[item.caseCode])}
+                              onChange={(event) => {
+                                const checked = event.target.checked;
+                                setNewFaults((current) => ({ ...current, [item.caseCode]: checked }));
+                              }}
+                              className="mt-0.5 accent-[#5750f1]"
+                            />
+                            Reingresó por una falla distinta a la reparación anterior
+                          </label>
+                        </div>
+                      )}
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      setSelected((current) => current.filter((code) => code !== item.caseCode))
-                    }
+                    onClick={() => {
+                      setSelected((current) => current.filter((code) => code !== item.caseCode));
+                      setNewFaults((current) => ({ ...current, [item.caseCode]: false }));
+                    }}
                     className="shrink-0 p-1 text-slate-400 hover:text-red-600"
                     title="Quitar de este lote"
                   >
@@ -813,6 +839,9 @@ export function WarrantyFlow({
                 <p>
                   {reasonLabel}: <strong>{reason}</strong>
                 </p>
+              )}
+              {newFaultCaseCodes.length > 0 && (
+                <p>Reingresos por falla nueva: <strong>{newFaultCaseCodes.join(", ")}</strong></p>
               )}
             </div>
             <div className="mt-6 flex justify-end gap-3">

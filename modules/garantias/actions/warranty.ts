@@ -16,10 +16,12 @@ import { Prisma, WarrantyDocumentType, WarrantyEventType, WarrantyStatus } from 
 import { revalidatePath } from "next/cache";
 import { ensureCustomerForWarranty } from "@/modules/configuracion/actions/business-partner";
 import { sendPushToRole, sendPushToUsers } from "@/lib/mobile/push";
+import { findActiveRepairItems, getNewFaultConfirmation, normalizeRepairIdentifier } from "@/modules/reparaciones/lib/reentry";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; fieldErrors?: Record<string, string[]> };
 type ArchiveFilter = "active" | "archived" | "all";
 export type FlowOperation = "assign" | "receive-repaired" | "receive-unrepaired" | "send-supplier" | "receive-supplier" | "mark-ready" | "deliver" | "credit";
+type WarrantyFlowOperation = FlowOperation | "confirm-new-fault";
 
 export type WarrantyCaseListItem = {
   id: string;
@@ -397,7 +399,7 @@ export async function updateWarrantyCaseDetails(input: unknown): Promise<Result<
   }
 }
 
-const flowRules: Record<FlowOperation, {
+const flowRules: Record<WarrantyFlowOperation, {
   toStatus: WarrantyStatus;
   allowed: WarrantyStatus[];
   documentType: WarrantyDocumentType | null;
@@ -405,6 +407,7 @@ const flowRules: Record<FlowOperation, {
   needsCounterparty: boolean;
   needsReason: boolean;
 }> = {
+  "confirm-new-fault": { toStatus: "IN_REPAIR", allowed: ["IN_REPAIR"], documentType: null, eventType: "STATUS_CHANGED", needsCounterparty: false, needsReason: false },
   assign: { toStatus: "IN_REPAIR", allowed: ["RECEIVED", "RECEIVED_FROM_SUPPLIER"], documentType: "TECHNICIAN_ASSIGNMENT", eventType: "ASSIGNED_TO_TECHNICIAN", needsCounterparty: true, needsReason: false },
   "receive-repaired": { toStatus: "RECEIVED_FROM_TECHNICIAN", allowed: ["TECHNICIAN_REPORTED_REPAIRED", "IN_REPAIR"], documentType: "TECHNICIAN_RECEIPT_REPAIRED", eventType: "RECEIVED_REPAIRED", needsCounterparty: true, needsReason: false },
   "receive-unrepaired": { toStatus: "RECEIVED", allowed: ["TECHNICIAN_REPORTED_UNREPAIRED", "IN_REPAIR"], documentType: "TECHNICIAN_RECEIPT_UNREPAIRED", eventType: "RECEIVED_UNREPAIRED", needsCounterparty: true, needsReason: false },
@@ -420,11 +423,28 @@ export async function applyWarrantyFlowForActor(
   input: unknown,
   operation: FlowOperation,
 ): Promise<Result<{ documentCode?: string; status: WarrantyStatus }>> {
+  return applyWarrantyFlow(actor, input, operation, false);
+}
+
+async function applyWarrantyFlow(
+  actor: WarrantyActor,
+  input: unknown,
+  operation: WarrantyFlowOperation,
+  canConfirmNewFault: boolean,
+): Promise<Result<{ documentCode?: string; status: WarrantyStatus }>> {
   try {
     const parsed = flowSchema.safeParse(input);
     if (!parsed.success) return { success: false, error: "Revisa los datos del flujo." };
     const data = parsed.data;
     const rule = flowRules[operation];
+    const confirmingAssignedCase = operation === "confirm-new-fault";
+    const newFaultCaseCodes = new Set(confirmingAssignedCase ? data.caseCodes : data.newFaultCaseCodes);
+    if (newFaultCaseCodes.size > 0) {
+      if (!canConfirmNewFault) throw new WarrantyActionError("Solo Control de Calidad puede confirmar un reingreso por falla nueva.");
+      if (!confirmingAssignedCase && (operation !== "assign" || [...newFaultCaseCodes].some((code) => !data.caseCodes.includes(code)))) {
+        throw new WarrantyActionError("Selecciona la falla nueva en un caso incluido en esta asignación.");
+      }
+    }
     let counterpartyName = normalizeName(data.counterpartyName);
     const reason = data.reason?.trim();
     const caseObservations = data.caseObservations ?? {};
@@ -484,9 +504,29 @@ export async function applyWarrantyFlowForActor(
         throw new WarrantyActionError("El suplidor indicado no coincide con el envío registrado en uno o más casos.");
       }
 
+      const reentries = cases.filter((item) => newFaultCaseCodes.has(item.caseCode));
+      const history = reentries.length > 0
+        ? await findActiveRepairItems(tx, reentries.map((item) => normalizeRepairIdentifier(item.imei)), [])
+        : [];
+      const newFaults = reentries.map((item) => {
+        const assignedId = confirmingAssignedCase ? item.assignedTechnicianId : technicianId;
+        const confirmation = assignedId && getNewFaultConfirmation(item, assignedId, actor.id, history);
+        if (!confirmation) {
+          throw new WarrantyActionError(`El caso ${item.caseCode} requiere una reparación anterior y un nuevo ingreso registrado por otra persona distinta del técnico asignado.`);
+        }
+        return { caseCode: item.caseCode, ...confirmation };
+      });
+      const newFaultByCode = new Map(newFaults.map((confirmation) => [confirmation.caseCode, confirmation]));
+
       for (const item of cases) {
+        const newFault = newFaultByCode.get(item.caseCode);
         const update = await tx.warrantyCase.updateMany({
-          where: { id: item.id, status: item.status, archivedAt: null },
+          where: {
+            id: item.id,
+            status: item.status,
+            archivedAt: null,
+            ...(newFault ? { updatedAt: item.updatedAt } : {}),
+          },
           data: {
             status: rule.toStatus,
             updatedById: actor.id,
@@ -499,7 +539,13 @@ export async function applyWarrantyFlowForActor(
         });
         if (update.count !== 1) throw new WarrantyActionError(`El caso ${item.caseCode} fue actualizado por otra persona. Recarga e inténtalo nuevamente.`);
         const itemReason = operation === "receive-unrepaired" ? caseObservations[item.caseCode]?.trim() || reason : reason;
-        await createEvent(tx, item.id, actor, rule.eventType, { fromStatus: item.status, toStatus: rule.toStatus, counterpartyName: counterpartyName || item.clientName, reason: itemReason });
+        await createEvent(tx, item.id, actor, rule.eventType, {
+          fromStatus: item.status,
+          toStatus: rule.toStatus,
+          counterpartyName: (confirmingAssignedCase ? item.assignedTechnicianName : counterpartyName) || item.clientName,
+          reason: newFault ? `QC confirmó reingreso por falla nueva: ${newFault.problem}. Reparación anterior: ${newFault.previousJobCode}.` : itemReason,
+          afterData: newFault ? { newFault } : undefined,
+        });
       }
       const document = rule.documentType
         ? await createDocument(tx, actor.id, rule.documentType, counterpartyName || cases[0].clientName, cases.map((item) => item.id), reason)
@@ -511,7 +557,7 @@ export async function applyWarrantyFlowForActor(
           module: "garantias",
           entityType: document ? "WarrantyDocument" : "WarrantyCase",
           entityId: document?.id ?? cases[0].id,
-          afterData: auditData({ caseCodes: data.caseCodes, toStatus: rule.toStatus, counterpartyName, reason, documentCode: document?.documentCode ?? null }),
+          afterData: auditData({ caseCodes: data.caseCodes, toStatus: rule.toStatus, counterpartyName, reason, documentCode: document?.documentCode ?? null, ...(newFaults.length > 0 ? { newFaults } : {}) }),
         },
       });
       return { documentCode: document?.documentCode, status: rule.toStatus };
@@ -531,23 +577,25 @@ export async function applyWarrantyFlowForActor(
       });
     }
     revalidateWarranty(data.caseCodes, result.documentCode);
+    if (newFaultCaseCodes.size > 0) revalidatePath("/reparaciones");
     return ok(result);
   } catch (error) {
     return fail(error);
   }
 }
 
-async function flow(input: unknown, operation: FlowOperation): Promise<Result<{ documentCode?: string; status: WarrantyStatus }>> {
+async function flow(input: unknown, operation: WarrantyFlowOperation): Promise<Result<{ documentCode?: string; status: WarrantyStatus }>> {
   try {
     const actor = await requirePermission("warranties.transition");
     const actorRecord = await prisma.user.findUnique({
       where: { id: actor.id },
       select: { roleCode: true },
     });
-    return await applyWarrantyFlowForActor(
+    return await applyWarrantyFlow(
       { id: actor.id, roleCode: actorRecord?.roleCode ?? null },
       input,
       operation,
+      actorRecord?.roleCode === "QC",
     );
   } catch (error) {
     return fail(error);
@@ -555,6 +603,7 @@ async function flow(input: unknown, operation: FlowOperation): Promise<Result<{ 
 }
 
 export async function assignCasesToTechnician(input: unknown) { return flow(input, "assign"); }
+export async function confirmAssignedWarrantyNewFault(input: { caseCodes: string[] }) { return flow(input, "confirm-new-fault"); }
 export async function receiveCasesFromTechnician(input: unknown) {
   const caseCodes = (input as { caseCodes?: unknown })?.caseCodes;
   if (!Array.isArray(caseCodes) || caseCodes.length === 0) return { success: false as const, error: "Selecciona al menos un equipo." };
