@@ -19,7 +19,11 @@ export type RateLimitRule = {
 export type RateLimitStore = {
   auditLog: {
     count(args: { where: Record<string, unknown> }): Promise<number>;
-    create(args: { data: Record<string, unknown> }): Promise<unknown>;
+    create(args: {
+      data: { action: string; module: string; entityType: string; entityId: string | null; ipAddress: string | null };
+      select: { id: true };
+    }): Promise<{ id: string }>;
+    deleteMany(args: { where: { id: string } }): Promise<unknown>;
   };
 };
 
@@ -41,12 +45,12 @@ export function clientIpFrom(headers: Pick<Headers, "get"> | null | undefined): 
   return ip ? ip.slice(0, 64) : null;
 }
 
-export async function isRateLimited(
+async function countRecent(
   store: RateLimitStore,
   rule: RateLimitRule,
   identifier: string | null,
   ip: string | null,
-  now = new Date(),
+  now: Date,
 ) {
   const since = new Date(now.getTime() - rule.windowMs);
   const base = { action: rule.action, module: "auth", createdAt: { gte: since } };
@@ -54,16 +58,26 @@ export async function isRateLimited(
     identifier ? store.auditLog.count({ where: { ...base, entityId: rateLimitKey(identifier) } }) : Promise.resolve(0),
     ip ? store.auditLog.count({ where: { ...base, ipAddress: ip } }) : Promise.resolve(0),
   ]);
-  return byKey >= rule.maxPerKey || byIp >= rule.maxPerIp;
+  return { byKey, byIp };
 }
 
-export async function recordRateLimitedAttempt(
+/**
+ * Registra el intento ANTES de contar, para que dos solicitudes simultáneas no
+ * puedan leer el mismo conteo y pasar las dos: cada una ve su propia fila y las
+ * de las solicitudes que se registraron antes. Así nunca se admiten más de
+ * `max` intentos por ventana, aunque lleguen en paralelo.
+ *
+ * `release()` borra la fila reservada; el login la llama cuando las
+ * credenciales son correctas, para que solo cuenten los intentos fallidos.
+ */
+export async function reserveRateLimitedAttempt(
   store: RateLimitStore,
   rule: RateLimitRule,
   identifier: string | null,
   ip: string | null,
+  now = new Date(),
 ) {
-  await store.auditLog.create({
+  const row = await store.auditLog.create({
     data: {
       action: rule.action,
       module: "auth",
@@ -71,5 +85,14 @@ export async function recordRateLimitedAttempt(
       entityId: identifier ? rateLimitKey(identifier) : null,
       ipAddress: ip,
     },
+    select: { id: true },
   });
+  const { byKey, byIp } = await countRecent(store, rule, identifier, ip, now);
+  const allowed = byKey <= rule.maxPerKey && byIp <= rule.maxPerIp;
+  return {
+    allowed,
+    release: async () => {
+      await store.auditLog.deleteMany({ where: { id: row.id } });
+    },
+  };
 }

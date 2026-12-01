@@ -13,7 +13,7 @@ import { logAudit } from "@/lib/audit";
 import { sendPushToRole, sendPushToUsers } from "@/lib/mobile/push";
 import { linkLegacyIdentity } from "@/lib/wallet/legacy-identity";
 import { accessRequestSchema, type AccessRequestInput } from "@/lib/validation/access-request";
-import { RATE_LIMITS, clientIpFrom, isRateLimited, recordRateLimitedAttempt } from "@/lib/security/rate-limit";
+import { RATE_LIMITS, clientIpFrom, reserveRateLimitedAttempt } from "@/lib/security/rate-limit";
 import {
   DEFAULT_ROLE_MODULES,
   SYSTEM_MODULES,
@@ -221,10 +221,9 @@ export async function submitAccessRequestAction(input: AccessRequestInput) {
     const username = validated.username.toLowerCase();
     const email = validated.email.toLowerCase();
     const ip = clientIpFrom(await headers());
-    if (await isRateLimited(prisma, RATE_LIMITS.accessRequest, email, ip)) {
+    if (!(await reserveRateLimitedAttempt(prisma, RATE_LIMITS.accessRequest, email, ip)).allowed) {
       return { success: false as const, error: "Demasiadas solicitudes. Espera una hora e inténtalo de nuevo." };
     }
-    await recordRateLimitedAttempt(prisma, RATE_LIMITS.accessRequest, email, ip);
     const existingUser = await prisma.user.findFirst({ where: { OR: [{ username }, { email }] }, select: { id: true } });
     if (existingUser) return { success: false as const, error: "Ese usuario o correo ya pertenece a una cuenta." };
 

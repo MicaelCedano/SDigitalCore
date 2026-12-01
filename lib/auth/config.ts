@@ -27,15 +27,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             import("@/lib/db/prisma"),
             import("@/lib/security/rate-limit"),
           ]);
-          const { RATE_LIMITS, clientIpFrom, isRateLimited, recordRateLimitedAttempt } = rateLimit;
+          const { RATE_LIMITS, clientIpFrom, reserveRateLimitedAttempt } = rateLimit;
           const ip = clientIpFrom(request?.headers);
 
-          if (await isRateLimited(prisma, RATE_LIMITS.loginFailure, username, ip)) {
+          // Cada intento se reserva como fallo; si las credenciales son
+          // correctas se libera, así solo cuentan los intentos fallidos.
+          const attempt = await reserveRateLimitedAttempt(prisma, RATE_LIMITS.loginFailure, username, ip);
+          if (!attempt.allowed) {
             limited = true;
           } else {
             const user = await verifyUserCredentials(username, password);
-            if (user) return user;
-            await recordRateLimitedAttempt(prisma, RATE_LIMITS.loginFailure, username, ip);
+            if (user) {
+              await attempt.release();
+              return user;
+            }
             return null;
           }
         } catch (err) {

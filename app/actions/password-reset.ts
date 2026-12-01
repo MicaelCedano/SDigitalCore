@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { hashPassword } from "@/lib/auth/password";
 import { headers } from "next/headers";
-import { RATE_LIMITS, clientIpFrom, isRateLimited, recordRateLimitedAttempt } from "@/lib/security/rate-limit";
+import { RATE_LIMITS, clientIpFrom, reserveRateLimitedAttempt } from "@/lib/security/rate-limit";
 
 const requestSchema = z.object({
   identifier: z.string().trim().min(1, "Escribe tu usuario o correo."),
@@ -32,10 +32,9 @@ export async function requestPasswordReset(input: { identifier: string }) {
 
   const identifier = parsed.data.identifier.toLowerCase();
   const ip = clientIpFrom(await headers());
-  if (await isRateLimited(prisma, RATE_LIMITS.passwordReset, identifier, ip)) {
+  if (!(await reserveRateLimitedAttempt(prisma, RATE_LIMITS.passwordReset, identifier, ip)).allowed) {
     return { success: false as const, error: "Demasiadas solicitudes. Espera una hora e inténtalo de nuevo." };
   }
-  await recordRateLimitedAttempt(prisma, RATE_LIMITS.passwordReset, identifier, ip);
 
   const user = await prisma.user.findFirst({
     where: { OR: [{ email: identifier }, { username: identifier }] },
