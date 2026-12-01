@@ -47,3 +47,8 @@ next-env.d.ts
 /*_android-signed.apk
 /*_android-arm64-signed.apk
 /.npm-cache/
+
+# Datos locales: respaldos de producción y adjuntos de agentes (no versionar)
+/scripts/backup_*.json
+/backups/
+/.codex-remote-attachments/
