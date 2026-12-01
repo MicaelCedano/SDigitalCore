@@ -1,6 +1,10 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { loginSchema } from "@/lib/validation/auth";
+
+class TooManyLoginAttempts extends CredentialsSignin {
+  code = "rate_limited";
+}
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -10,21 +14,36 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         username: { label: "Usuario / Email", type: "text" },
         password: { label: "Contraseña", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
         const { username, password } = parsed.data;
 
+        let limited = false;
         try {
-          const { verifyUserCredentials } = await import(
-            "@/lib/auth/credentials"
-          );
-          return await verifyUserCredentials(username, password);
+          const [{ verifyUserCredentials }, { prisma }, rateLimit] = await Promise.all([
+            import("@/lib/auth/credentials"),
+            import("@/lib/db/prisma"),
+            import("@/lib/security/rate-limit"),
+          ]);
+          const { RATE_LIMITS, clientIpFrom, isRateLimited, recordRateLimitedAttempt } = rateLimit;
+          const ip = clientIpFrom(request?.headers);
+
+          if (await isRateLimited(prisma, RATE_LIMITS.loginFailure, username, ip)) {
+            limited = true;
+          } else {
+            const user = await verifyUserCredentials(username, password);
+            if (user) return user;
+            await recordRateLimitedAttempt(prisma, RATE_LIMITS.loginFailure, username, ip);
+            return null;
+          }
         } catch (err) {
           console.warn("[auth] Error al verificar credenciales en DB", err);
           return null;
         }
+        if (limited) throw new TooManyLoginAttempts();
+        return null;
       },
     }),
   ],
