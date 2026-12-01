@@ -19,10 +19,10 @@ import {
 } from "@/lib/mcp/validation";
 import { buildWarehouseDecisionPreview } from "@/modules/almacen/lib/warehouse-request-plan";
 import { readWarehouseRequestDecision, updateWarehouseRequestStatus } from "@/modules/almacen/lib/warehouse-request-status";
-import { applyWarrantyFlowForActor, createEvent, updateWarrantyCaseDetailsForActor } from "@/modules/garantias/actions/warranty";
-import { updateDeviceForActor } from "@/modules/qc/actions/device-edit";
-import { updateRevisionBatchStatusForActor } from "@/modules/qc/actions/revision-batch";
-import { applyWorkTaskPatchForActor } from "@/modules/centro-trabajo/actions/tasks";
+import { applyWarrantyFlowForActor, createEvent, updateWarrantyCaseDetailsForActor } from "@/modules/garantias/lib/warranty-operations";
+import { updateDeviceForActor } from "@/modules/qc/lib/device-edit";
+import { updateRevisionBatchStatusForActor } from "@/modules/qc/lib/revision-batch-status";
+import { applyWorkTaskPatchForActor } from "@/modules/centro-trabajo/lib/task-patch";
 
 const PREVIEW_MS = 15 * 60 * 1000;
 
