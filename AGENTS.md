@@ -13,20 +13,22 @@ Regla obligatoria de codificacion: todo archivo de codigo, texto y contenido vis
 7. No borrar tablas o columnas existentes sin confirmar el impacto.
 8. Toda mutación debe validar sesión, permiso y datos de entrada con Zod.
 9. Toda operación importante debe quedar registrada en `audit_log`.
-10. Cada fase termina con `npm run build`, pruebas y resumen de entrega.
+10. Cada fase termina con `npm run build`, `npx tsc --noEmit`, `npm test`, `npm run lint` y resumen de entrega.
 11. No mezclar refactors grandes con funcionalidades nuevas.
 12. No hacer despliegues ni migraciones destructivas sin confirmación.
+13. Las funciones que reciben el actor o una transacción como parámetro (`...ForActor`, `tx`) no se exportan desde archivos `"use server"`: van en `lib/` del módulo.
+14. No versionar respaldos de datos ni adjuntos (`scripts/backup_*.json`, `.codex-remote-attachments/`).
 
 ## Stack
 
-- **Framework**: Next.js 15 con App Router
+- **Framework**: Next.js 16 con App Router (el middleware vive en `proxy.ts`)
 - **Lenguaje**: TypeScript estricto
 - **Estilos**: Tailwind CSS v4
 - **ORM**: Prisma con PostgreSQL (Supabase)
 - **Auth**: NextAuth/Auth.js v5 (beta)
 - **Validación**: Zod
 - **Storage**: Supabase Storage
-- **Despliegue**: Vercel
+- **Despliegue**: Vercel (Node.js 22 o superior)
 
 ## Estructura de carpetas
 
