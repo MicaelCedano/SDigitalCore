@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db/prisma";
 import { logAudit } from "@/lib/audit";
 import { nextOperationalNumber } from "@/lib/db/daily-sequence";
 import { santoDomingoDateString } from "@/modules/garantias/lib/document-number";
-import { createEvent } from "@/modules/garantias/actions/warranty";
+import { createEvent } from "@/modules/garantias/lib/warranty-operations";
 import { assignCasesToTechnician } from "@/modules/garantias/actions/warranty";
 import { revalidatePath } from "next/cache";
 
