@@ -44,7 +44,11 @@ export function LoginForm() {
       });
 
       if (result?.error) {
-        setGlobalError("Credenciales incorrectas. Verifica tu usuario y contraseña.");
+        setGlobalError(
+          result.code === "rate_limited"
+            ? "Demasiados intentos fallidos. Espera 15 minutos e inténtalo de nuevo."
+            : "Credenciales incorrectas. Verifica tu usuario y contraseña.",
+        );
         return;
       }
 
