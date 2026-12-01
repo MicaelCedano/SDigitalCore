@@ -35,13 +35,13 @@ export function StockCountDetailModal({
   const [reconcileMessage, setReconcileMessage] = useState<string | null>(null);
   const [reconcileError, setReconcileError] = useState<string | null>(null);
 
-  if (!count) return null;
-
   const sortedItems = useMemo(() => {
-    return [...(count.items || [])].sort((a: any, b: any) =>
+    return [...(count?.items || [])].sort((a: any, b: any) =>
       (a.description || "").localeCompare(b.description || "", "es", { sensitivity: "base" })
     );
-  }, [count.items]);
+  }, [count?.items]);
+
+  if (!count) return null;
 
   const formattedDate = new Date(count.startedAt || count.createdAt).toLocaleString("es-DO", {
     dateStyle: "medium",
