@@ -45,7 +45,7 @@ function environment({ actor = admin, wallet, audits = [] } = {}) {
   };
   function load(relative) {
     if (modules.has(relative)) return modules.get(relative);
-    const module = { exports: {} }; modules.set(relative, module.exports);
+    const cjsModule = { exports: {} }; modules.set(relative, cjsModule.exports);
     const source = fs.readFileSync(path.join(root, relative), "utf8");
     const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
     const requireMock = id => {
@@ -66,9 +66,9 @@ function environment({ actor = admin, wallet, audits = [] } = {}) {
       if (id === "./admin-operations") return load("lib/dashboard/admin-operations.ts");
       throw new Error(`Unrecognized dependency: ${id}`);
     };
-    new Function("require", "module", "exports", code)(requireMock, module, module.exports);
-    modules.set(relative, module.exports);
-    return module.exports;
+    new Function("require", "module", "exports", code)(requireMock, cjsModule, cjsModule.exports);
+    modules.set(relative, cjsModule.exports);
+    return cjsModule.exports;
   }
   return { load, calls };
 }

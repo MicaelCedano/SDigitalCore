@@ -44,6 +44,9 @@ export default function PerfilPage() {
   const [avatarVersion, setAvatarVersion] = useState("0");
   const [draftAvatar, setDraftAvatar] = useState<string | null>(null);
 
+  // Notification Toast
+  const [notice, setNotice] = useState<string | null>(null);
+
   useEffect(() => {
     void getProfileAction().then((result) => {
       if (!result.success) {
@@ -76,9 +79,6 @@ export default function PerfilPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [passwordError, setPasswordError] = useState<string | null>(null);
-
-  // Notification Toast
-  const [notice, setNotice] = useState<string | null>(null);
 
   // Handle Photo Upload
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {

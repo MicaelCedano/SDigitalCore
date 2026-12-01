@@ -212,7 +212,7 @@ export function StockCountDetailModal({
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
                 <span>
-                  Auditoría finalizada con discrepancia de <strong>{totalDiff > 0 ? `+${totalDiff}` : totalDiff} unidades</strong>. Como Administrador puedes pulsar <strong>"Ajustar Almacén Ahora"</strong> para cuadrar las existencias de almacén con lo contado.
+                  Auditoría finalizada con discrepancia de <strong>{totalDiff > 0 ? `+${totalDiff}` : totalDiff} unidades</strong>. Como Administrador puedes pulsar <strong>&quot;Ajustar Almacén Ahora&quot;</strong> para cuadrar las existencias de almacén con lo contado.
                 </span>
               </div>
               <button

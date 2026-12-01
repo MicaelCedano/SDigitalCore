@@ -32,7 +32,7 @@ export async function fitAnimatedProfileImage(value: string): Promise<string> {
     const height = Math.max(96, Math.round(originalHeight * scale));
 
     for (const quality of [72, 60, 48, 38]) {
-      let pipeline = sharp(parsed.buffer, { animated: frameCount > 1, failOn: "error" }).resize(width, height, {
+      const pipeline = sharp(parsed.buffer, { animated: frameCount > 1, failOn: "error" }).resize(width, height, {
         fit: "inside",
         withoutEnlargement: true,
       });

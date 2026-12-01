@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Printer, Download, X, Building2, Phone, Calendar, User, FileText, CheckCircle2, ShieldCheck } from "lucide-react";
 
 const COMPANY_ADDRESS = "Calle Duarte esquina Dr. Teofilo Ferry #54, La Romana";
@@ -27,6 +27,8 @@ interface InvoicePDFPreviewModalProps {
 }
 
 export function InvoicePDFPreviewModal({ invoice, onClose }: InvoicePDFPreviewModalProps) {
+  // Fecha de respaldo fija desde que se abre el modal, por si la factura no trae createdAt.
+  const [openedAt] = useState(() => Date.now());
   const printRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = async () => {
@@ -56,7 +58,7 @@ export function InvoicePDFPreviewModal({ invoice, onClose }: InvoicePDFPreviewMo
     window.print();
   };
 
-  const issuedAt = new Date(invoice.createdAt || Date.now());
+  const issuedAt = new Date(invoice.createdAt || openedAt);
   const formattedDate = issuedAt.toLocaleDateString("es-DO", {
     day: "2-digit",
     month: "short",
@@ -260,7 +262,7 @@ export function InvoicePDFPreviewModal({ invoice, onClose }: InvoicePDFPreviewMo
                     </p>
                   </div>
                   <p className="text-[11px] mt-0.5">
-                    Al firmar como "Recibido Conforme", el cliente acepta las políticas de la empresa y certifica que ha recibido la mercancía detallada.
+                    Al firmar como &quot;Recibido Conforme&quot;, el cliente acepta las políticas de la empresa y certifica que ha recibido la mercancía detallada.
                     Cualquier reclamo debe realizarse antes de retirar la mercancía. No nos hacemos responsables tras la salida.
                   </p>
                 </div>

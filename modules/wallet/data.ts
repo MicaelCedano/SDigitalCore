@@ -73,7 +73,7 @@ export async function getCurrentWallet(options: { provision?: boolean } = {}) {
   if (!sessionUser.id) throw new Error("La sesión no tiene un usuario persistido.");
 
   try {
-    let [wallet, identity] = await Promise.all([
+    const [initialWallet, identity] = await Promise.all([
       prisma.wallet.findUnique({
         where: { userId: sessionUser.id },
         include: {
@@ -99,6 +99,7 @@ export async function getCurrentWallet(options: { provision?: boolean } = {}) {
         })
         .catch(() => null),
     ]);
+    let wallet = initialWallet;
 
     // Si el usuario no tiene wallet registrada en PostgreSQL, crearla automáticamente con su cuenta principal
     if (!wallet && options.provision !== false) {
