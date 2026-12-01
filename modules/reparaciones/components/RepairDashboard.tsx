@@ -307,7 +307,7 @@ export function RepairDashboard({ initialData }: RepairDashboardProps) {
             <Wrench className="w-12 h-12 mx-auto text-slate-300" />
             <h3 className="text-sm font-bold text-slate-800">No tienes trabajos pendientes</h3>
             <p className="text-xs max-w-sm mx-auto text-slate-500">
-              Los trabajos ya pagados se guardan en tu historial. Usa "Reportar trabajo" para registrar nuevos equipos.
+              Los trabajos ya pagados se guardan en tu historial. Usa &quot;Reportar trabajo&quot; para registrar nuevos equipos.
             </p>
           </div>
         ) : (
@@ -325,7 +325,7 @@ export function RepairDashboard({ initialData }: RepairDashboardProps) {
                   <span className="font-mono">{job.items.map((i: any) => i.imei).join(", ")}</span>
                 </div>
                 {job.observaciones && (
-                  <p className="text-[11px] text-slate-500 italic line-clamp-2">"{job.observaciones}"</p>
+                  <p className="text-[11px] text-slate-500 italic line-clamp-2">&quot;{job.observaciones}&quot;</p>
                 )}
                 <div className="flex items-center justify-between border-t border-slate-100 pt-3">
                   <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
@@ -381,7 +381,7 @@ export function RepairDashboard({ initialData }: RepairDashboardProps) {
                         <span className="text-slate-300">·</span>
                         <span className="font-mono">{job.items.map((i: any) => i.imei).join(", ")}</span>
                       </div>
-                      {job.observaciones && <p className="line-clamp-2 text-[11px] italic text-slate-500">"{job.observaciones}"</p>}
+                      {job.observaciones && <p className="line-clamp-2 text-[11px] italic text-slate-500">&quot;{job.observaciones}&quot;</p>}
                       <div className="flex items-center justify-between border-t border-emerald-100 pt-3">
                         <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Pagado</span>
                         <span className="text-sm font-bold text-emerald-600">RD$ {Number(job.montoTotal).toLocaleString("es-DO")}</span>

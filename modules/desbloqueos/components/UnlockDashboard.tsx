@@ -144,7 +144,7 @@ export function UnlockDashboard({ initialData }: { initialData: any }) {
             <Lock className="w-12 h-12 mx-auto text-slate-300" />
             <h3 className="text-sm font-bold text-slate-800">Aún no has creado solicitudes</h3>
             <p className="text-xs max-w-sm mx-auto text-slate-500">
-              Usa "Nueva solicitud" para reportar desbloqueos. Al aprobarse, se te pagan RD$25 por IMEI al wallet.
+              Usa &quot;Nueva solicitud&quot; para reportar desbloqueos. Al aprobarse, se te pagan RD$25 por IMEI al wallet.
             </p>
           </div>
         ) : (

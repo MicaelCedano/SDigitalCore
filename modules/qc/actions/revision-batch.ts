@@ -2085,7 +2085,7 @@ export async function getQcPaymentsAction(): Promise<
     // La bandeja muestra lotes completos terminados que todavía no tienen
     // ningún pago asociado. Los pagos históricos por porción no se borran ni
     // se vuelven a presentar como pendientes.
-    let mapPending: Array<any> = [];
+    const mapPending: Array<any> = [];
     const unpaidApprovedSubmissions: Array<{ portionId: string; batchId: string; reviewerId: string; reviewerName: string; reviewedDevices: number; functionalCount: number; nonFunctionalCount: number; submittedAt: Date; approvedAt: Date }> = [];
     const assignmentSubmissions: Array<{ portionId: string; batchId: string; reviewerId: string; reviewerName: string; assignedDevices: number; reviewedDevices: number; functionalCount: number; nonFunctionalCount: number; submittedAt: Date }> = [];
     const submissionAudits = assignmentAudits.filter((audit) => audit.action === "qc_batch.assignment_submit");

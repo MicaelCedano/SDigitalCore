@@ -373,7 +373,7 @@ export default function ConfiguracionPage() {
             <div>
               <strong className="font-bold">Permisos Individuales por Usuario:</strong>
               <p className="mt-0.5 text-indigo-800">
-                Haz clic en <strong>"Gestionar Módulos"</strong> en cualquier usuario para activar o desactivar individualmente los módulos a los que tendrá acceso. O pulsa <strong>"+ Crear Usuario Directo"</strong> para registrar uno de forma inmediata.
+                Haz clic en <strong>&quot;Gestionar Módulos&quot;</strong> en cualquier usuario para activar o desactivar individualmente los módulos a los que tendrá acceso. O pulsa <strong>&quot;+ Crear Usuario Directo&quot;</strong> para registrar uno de forma inmediata.
               </p>
             </div>
           </div>

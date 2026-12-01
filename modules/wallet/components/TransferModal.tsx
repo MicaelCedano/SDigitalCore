@@ -119,7 +119,7 @@ export function TransferModal({
             />
             {from && parsed > from.balance ? (
               <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-600">
-                <AlertTriangle className="h-3.5 w-3.5" /> Saldo insuficiente en "{from.name}" ({money(from.balance)})
+                <AlertTriangle className="h-3.5 w-3.5" /> Saldo insuficiente en &quot;{from.name}&quot; ({money(from.balance)})
               </p>
             ) : null}
           </div>

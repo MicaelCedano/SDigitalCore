@@ -13,7 +13,7 @@ export interface ParsedExcelRow {
 export function parseIphoneModel(rawModel: string): { modelName: string; storageGb: number; color: string | null } {
     if (!rawModel) throw new Error("Modelo vacío");
 
-    let s = rawModel.split(/\s+/).join(" ").trim();
+    const s = rawModel.split(/\s+/).join(" ").trim();
     let color: string | null = null;
     let modelPart: string = "";
     let gb: number = 0;
