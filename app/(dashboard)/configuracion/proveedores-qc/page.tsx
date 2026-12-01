@@ -11,8 +11,14 @@ export const metadata: Metadata = {
 
 export default async function QcSuppliersPage() {
   await requirePermission("settings.read");
+  const suppliers = await loadSuppliers();
+  return <QcSuppliersManager initialSuppliers={suppliers ?? []} databaseReady={suppliers !== null} />;
+}
+
+// Devuelve null cuando la tabla todavía no existe (migración pendiente).
+async function loadSuppliers() {
   try {
-    const suppliers = await prisma.qcSupplier.findMany({
+    return await prisma.qcSupplier.findMany({
       orderBy: [{ status: "asc" }, { name: "asc" }],
       select: {
         id: true,
@@ -24,10 +30,9 @@ export default async function QcSuppliersPage() {
         status: true,
       },
     });
-    return <QcSuppliersManager initialSuppliers={suppliers} databaseReady />;
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2021") {
-      return <QcSuppliersManager initialSuppliers={[]} databaseReady={false} />;
+      return null;
     }
     throw error;
   }

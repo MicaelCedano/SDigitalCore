@@ -11,8 +11,8 @@ const modules = new Map();
 
 function load(relative) {
   if (modules.has(relative)) return modules.get(relative);
-  const module = { exports: {} };
-  modules.set(relative, module.exports);
+  const cjsModule = { exports: {} };
+  modules.set(relative, cjsModule.exports);
   const source = fs.readFileSync(path.join(root, relative), "utf8");
   const code = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -21,9 +21,9 @@ function load(relative) {
     if (id.startsWith("@/lib/auth/")) return load(`${id.slice(2)}.ts`);
     return requireReal(id);
   };
-  new Function("require", "module", "exports", code)(localRequire, module, module.exports);
-  modules.set(relative, module.exports);
-  return module.exports;
+  new Function("require", "module", "exports", code)(localRequire, cjsModule, cjsModule.exports);
+  modules.set(relative, cjsModule.exports);
+  return cjsModule.exports;
 }
 
 const urls = load("lib/auth/avatar-url.ts");

@@ -526,7 +526,7 @@ export function QcDashboardView({ initialData }: QcDashboardProps) {
             <Inbox className="w-12 h-12 mx-auto text-slate-300" />
             <h3 className="text-sm font-bold text-slate-800">No tienes IMEIs asignados</h3>
             <p className="text-xs max-w-sm mx-auto text-slate-500">
-              Usa "Solicitar IMEIs" para pedir equipos que quieras revisar, o espera a que el
+              Usa &quot;Solicitar IMEIs&quot; para pedir equipos que quieras revisar, o espera a que el
               administrador te asigne IMEIs. Aquí aparecerán los que queden a tu nombre.
             </p>
           </div>

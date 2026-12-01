@@ -11,6 +11,12 @@ export const metadata: Metadata = {
 
 export default async function QcModelImagesPage() {
   await requirePermission("settings.read");
+  const items = await loadItems();
+  return <QcModelImagesManager initialItems={items ?? []} databaseReady={items !== null} />;
+}
+
+// Devuelve null cuando la tabla todavía no existe (migración pendiente).
+async function loadItems() {
   try {
     const [models, savedImages] = await Promise.all([
       prisma.$queryRaw<{ brand: string; model: string; count: number }[]>`
@@ -24,17 +30,15 @@ export default async function QcModelImagesPage() {
 
     const imageByKey = new Map(savedImages.map((img) => [`${img.brand}|${img.model}`, img.imageUrl]));
 
-    const items = models.map((m) => ({
+    return models.map((m) => ({
       brand: m.brand,
       model: m.model,
       deviceCount: m.count,
       imageUrl: imageByKey.get(`${m.brand}|${m.model}`) ?? null,
     }));
-
-    return <QcModelImagesManager initialItems={items} databaseReady />;
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2021") {
-      return <QcModelImagesManager initialItems={[]} databaseReady={false} />;
+      return null;
     }
     throw error;
   }

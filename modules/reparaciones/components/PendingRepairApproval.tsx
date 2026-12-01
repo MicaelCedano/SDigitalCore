@@ -193,7 +193,7 @@ export function PendingRepairApproval({ initialJobs, initialRates }: { initialJo
 
                     {job.observaciones && (
                       <p className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-xs text-slate-500 italic">
-                        <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5" /> "{job.observaciones}"
+                        <FileText className="w-3.5 h-3.5 shrink-0 mt-0.5" /> &quot;{job.observaciones}&quot;
                       </p>
                     )}
 

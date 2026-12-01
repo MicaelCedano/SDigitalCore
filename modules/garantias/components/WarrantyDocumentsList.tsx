@@ -157,7 +157,7 @@ export function WarrantyDocumentsList({ initialDocuments }: WarrantyDocumentsLis
 
   // Metrics computation
   const stats = useMemo(() => {
-    let total = documents.length;
+    const total = documents.length;
     let intakeCount = 0;
     let deliveryCount = 0;
     let techCount = 0;
@@ -629,7 +629,7 @@ export function WarrantyDocumentsList({ initialDocuments }: WarrantyDocumentsLis
                         </p>
                         {doc.notes && (
                           <p className="line-clamp-1 text-[10.5px] italic text-slate-400">
-                            "{doc.notes}"
+                            &quot;{doc.notes}&quot;
                           </p>
                         )}
                       </div>

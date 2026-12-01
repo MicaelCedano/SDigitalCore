@@ -155,7 +155,7 @@ export function UnlockAdminPanel({ initialRequests }: { initialRequests: any[] }
                   </div>
                   {req.observacion && (
                     <p className="mt-3 flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-[11px] text-slate-500 italic">
-                      <FileText className="w-3 h-3 shrink-0 mt-0.5" /> "{req.observacion}"
+                      <FileText className="w-3 h-3 shrink-0 mt-0.5" /> &quot;{req.observacion}&quot;
                     </p>
                   )}
                   <div className="mt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-t border-slate-100 pt-4">
