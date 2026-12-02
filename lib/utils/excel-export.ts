@@ -1,6 +1,12 @@
 "use client";
 
-import ExcelJS from "exceljs";
+import type ExcelJS from "exceljs";
+
+// ExcelJS pesa ~250 KB comprimido: se descarga solo cuando el usuario exporta.
+async function loadExcelJS() {
+  const mod = await import("exceljs");
+  return (mod as unknown as { default?: typeof ExcelJS }).default ?? (mod as unknown as typeof ExcelJS);
+}
 
 export interface ReceiptColorVariantExport {
   color?: string | null;
@@ -161,7 +167,8 @@ export async function exportSingleReceiptToExcel(data: GoodsReceiptExportData) {
   const statusColor =
     data.status === "COMPLETED" ? "FF16A34A" : data.status === "DRAFT" ? "FFCA8A04" : "FFDC2626";
 
-  const workbook = new ExcelJS.Workbook();
+  const { Workbook } = await loadExcelJS();
+  const workbook = new Workbook();
   workbook.creator = "SDigitalCore";
 
   // --- HOJA 1: Detalle del Recibo ---
@@ -524,7 +531,8 @@ export async function exportSingleReceiptToExcel(data: GoodsReceiptExportData) {
  * Exporta el listado consolidado de recibos de mercancía a un archivo nativo de Excel (.xlsx)
  */
 export async function exportReceiptListToExcel(receipts: GoodsReceiptExportData[]) {
-  const workbook = new ExcelJS.Workbook();
+  const { Workbook } = await loadExcelJS();
+  const workbook = new Workbook();
   workbook.creator = "SDigitalCore";
 
   const sheet = workbook.addWorksheet("Historial Recibos", {

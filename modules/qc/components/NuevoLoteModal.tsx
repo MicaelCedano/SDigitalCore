@@ -5,7 +5,6 @@ import {
   createRevisionBatchAction,
   getRevisionBatchFormDataAction,
 } from "../actions/revision-batch";
-import { readPurchaseExcel } from "../lib/excel-parser";
 import {
   X,
   Building2,
@@ -121,6 +120,8 @@ export function NuevoLoteModal({ onClose, onSuccess }: NuevoLoteModalProps) {
     setError(null);
     setImportNotice(null);
     try {
+      // ExcelJS se descarga solo al importar un archivo, no al abrir Lotes.
+      const { readPurchaseExcel } = await import("../lib/excel-parser");
       const { rows, errors } = await readPurchaseExcel(file);
       if (rows.length === 0 && errors.length === 0) {
         setError("No se encontraron datos en el Excel.");

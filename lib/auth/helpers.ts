@@ -28,13 +28,18 @@ export const getPersistedCurrentUser = cache(async () => {
   const user = await getCurrentUser();
   if (!user) return null;
 
-  const persisted = await prisma.user.findFirst({
-    where: user.id ? { id: user.id } : { email: user.email ?? "" },
-    select: { id: true, roleCode: true, allowedModules: true, status: true, updatedAt: true },
-  });
+  // Con el id de la sesión ambas consultas corren en paralelo: esta función
+  // se ejecuta en cada página, así que se ahorra un viaje a la base de datos.
+  const [persisted, earlyPresence] = await Promise.all([
+    prisma.user.findFirst({
+      where: user.id ? { id: user.id } : { email: user.email ?? "" },
+      select: { id: true, roleCode: true, allowedModules: true, status: true, updatedAt: true },
+    }),
+    user.id ? loadAvatarPresence([user.id]) : Promise.resolve(null),
+  ]);
   if (!persisted) return null;
 
-  const presence = await loadAvatarPresence([persisted.id]);
+  const presence = earlyPresence?.has(persisted.id) ? earlyPresence : await loadAvatarPresence([persisted.id]);
   return {
     ...persisted,
     hasImage: presence.get(persisted.id) === true,
