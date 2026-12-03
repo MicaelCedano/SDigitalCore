@@ -992,6 +992,7 @@ model WarrantyCase {
   @@index([customerId])
   @@index([archivedAt])
   @@index([archivedAt, status, createdAt])
+  @@index([assignedTechnicianId, status])
   @@map("warranty_case")
 }
 
@@ -1252,6 +1253,7 @@ model GoodsReceiptItem {
   notes         String?      @db.Text
   createdAt     DateTime     @default(now()) @map("created_at")
 
+  @@index([receiptId])
   @@map("goods_receipt_item")
 }
 
@@ -1345,6 +1347,7 @@ model StockCountItem {
   notes        String?    @db.Text
   createdAt    DateTime   @default(now()) @map("created_at")
 
+  @@index([countId])
   @@map("stock_count_item")
 }
 
@@ -1441,6 +1444,8 @@ model WarehouseMovement {
   createdBy  String?               @map("created_by")
   createdAt  DateTime              @default(now()) @map("created_at")
 
+  @@index([productId, createdAt])
+  @@index([createdAt])
   @@map("warehouse_movement")
 }
 
@@ -1586,6 +1591,7 @@ model InvoiceItem {
   tax         Float   @default(0) @map("itbis")
   totalPrice  Float   @default(0) @map("precio_total")
 
+  @@index([invoiceId])
   @@map("invoice_item")
 }
 
