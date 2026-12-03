@@ -18,11 +18,18 @@ function createPrismaClient(): PrismaClient {
   const pool = new Pool({
     connectionString,
     max: 15,
-    idleTimeoutMillis: 30000,
+    // Conexiones ociosas se conservan 5 minutos: con 30 s cada pausa corta
+    // obligaba a renegociar TLS y autenticación con el pooler de Supabase.
+    idleTimeoutMillis: 5 * 60 * 1000,
     connectionTimeoutMillis: 5000,
     ...(connectionString.includes(".pooler.supabase.com")
       ? { ssl: { rejectUnauthorized: false } }
       : {}),
+  });
+  // Si el pooler cierra una conexión ociosa, pg emite "error" en el pool;
+  // sin este manejador el proceso se caería. La conexión se descarta sola.
+  pool.on("error", (error) => {
+    console.warn("[db] Conexión ociosa cerrada por el servidor", error.message);
   });
   const adapter = new PrismaPg(pool);
 

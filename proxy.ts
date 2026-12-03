@@ -27,7 +27,9 @@ export default auth((req) => {
     nextUrl.pathname.startsWith("/solicitar-acceso") ||
     nextUrl.pathname.startsWith("/recuperar-password") ||
     nextUrl.pathname.startsWith("/api/auth") ||
-    nextUrl.pathname.startsWith("/api/downloads/");
+    nextUrl.pathname.startsWith("/api/downloads/") ||
+    // Ping de mantenimiento: solo ejecuta SELECT 1 y no expone datos.
+    nextUrl.pathname === "/api/health";
 
   if (isPublicRoute) {
     // Si ya está logueado y va al login, redirigir al dashboard
