@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -15,6 +15,7 @@ import { NoFuncionalesModal } from "./NoFuncionalesModal";
 import { AddDevicesModal } from "./AddDevicesModal";
 import { PurchaseDeviceEditModal } from "./PurchaseDeviceEditModal";
 import { qcPdfScopes, type QcPdfScope } from "../lib/revision-batch-report";
+import { modelLabel, sortDevicesByModel, summarizeByModel } from "../lib/batch-model-summary";
 import {
   ArrowLeft,
   Package,
@@ -61,6 +62,8 @@ export function RevisionBatchDetailView({ batch: initialBatch, isAdmin = false }
   const [pdfScope, setPdfScope] = useState<QcPdfScope>("all");
   const [reportAction, setReportAction] = useState<ReportAction | null>(null);
   const [reportError, setReportError] = useState("");
+  const [sortMode, setSortMode] = useState<"model" | "entry">("model");
+  const [modelFilter, setModelFilter] = useState<string | null>(null);
   const router = useRouter();
   const reportCounts = {
     all: batch.devices?.length ?? 0,
@@ -150,8 +153,13 @@ export function RevisionBatchDetailView({ batch: initialBatch, isAdmin = false }
     }
   };
 
-  // Filtrar equipos del lote
-  const devices = (batch.devices || []).filter((dev: any) => {
+  // Resumen por modelo (sobre todo el lote, sin filtros)
+  const modelSummary = useMemo(() => summarizeByModel(batch.devices || []), [batch.devices]);
+  const activeModelFilter = modelFilter && modelSummary.some((m) => m.model === modelFilter) ? modelFilter : null;
+
+  // Filtrar y ordenar equipos del lote
+  const filteredDevices = (batch.devices || []).filter((dev: any) => {
+    if (activeModelFilter && modelLabel(dev).toLocaleLowerCase("es") !== activeModelFilter.toLocaleLowerCase("es")) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -162,6 +170,15 @@ export function RevisionBatchDetailView({ batch: initialBatch, isAdmin = false }
       (dev.color && dev.color.toLowerCase().includes(q))
     );
   });
+  const devices = sortMode === "model" ? sortDevicesByModel(filteredDevices) : filteredDevices;
+  const groupByModel = sortMode === "model";
+  const visibleCountByModel = new Map<string, number>();
+  if (groupByModel) {
+    for (const dev of devices) {
+      const key = modelLabel(dev).toLocaleLowerCase("es");
+      visibleCountByModel.set(key, (visibleCountByModel.get(key) ?? 0) + 1);
+    }
+  }
 
   const formattedDate = new Date(batch.receivedAt || batch.createdAt).toLocaleDateString("es-DO", {
     day: "2-digit",
@@ -341,6 +358,56 @@ export function RevisionBatchDetailView({ batch: initialBatch, isAdmin = false }
         </div>
       </div>
 
+      {/* Resumen por Modelo */}
+      {modelSummary.length > 0 ? (
+        <section aria-labelledby="model-summary-title" className="bg-white border border-slate-200 p-4 rounded-2xl shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 id="model-summary-title" className="text-xs font-bold text-slate-700 inline-flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[#5750f1]" /> Resumen por modelo
+            </h2>
+            {activeModelFilter ? (
+              <button
+                type="button"
+                onClick={() => setModelFilter(null)}
+                className="text-[11px] font-semibold text-[#5750f1] hover:underline"
+              >
+                Ver todos los modelos
+              </button>
+            ) : (
+              <span className="text-[11px] text-slate-400">Toca un modelo para ver solo esos equipos</span>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {modelSummary.map((m) => {
+              const selected = activeModelFilter === m.model;
+              return (
+                <button
+                  key={m.model}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setModelFilter(selected ? null : m.model)}
+                  className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${
+                    selected
+                      ? "border-[#5750f1] bg-indigo-50"
+                      : "border-slate-200 bg-slate-50 hover:border-[#5750f1]/50"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800 truncate">{m.model}</span>
+                    <span className="text-lg font-bold text-slate-800">{m.total}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] font-semibold">
+                    <span className="text-emerald-700">{m.functional} funcionales</span>
+                    <span className="text-red-700">{m.nonFunctional} defectuosos</span>
+                    {m.pending > 0 ? <span className="text-amber-700">{m.pending} pendientes</span> : null}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
       {/* Barra de Búsqueda de Equipos dentro del Lote */}
       <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-2xs flex flex-wrap items-center justify-between gap-4">
         <div className="relative w-full sm:w-96">
@@ -353,6 +420,18 @@ export function RevisionBatchDetailView({ batch: initialBatch, isAdmin = false }
             className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#5750f1]"
           />
         </div>
+
+        <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white pl-3 text-xs font-semibold text-slate-700">
+          <span className="text-slate-500">Ordenar</span>
+          <select
+            value={sortMode}
+            onChange={(event) => setSortMode(event.target.value as "model" | "entry")}
+            className="min-h-9 rounded-xl bg-white py-2 pr-2 text-xs font-semibold text-slate-700"
+          >
+            <option value="model">Por modelo</option>
+            <option value="entry">Orden de ingreso</option>
+          </select>
+        </label>
 
         <div className="text-xs text-slate-500 font-medium">
           Mostrando <span className="font-bold text-slate-800">{devices.length}</span> de {batch.totalDevices} equipos
@@ -430,12 +509,22 @@ export function RevisionBatchDetailView({ batch: initialBatch, isAdmin = false }
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {devices.map((dev: any) => {
+                {devices.map((dev: any, index: number) => {
                   const lastInspection = dev.inspections?.[0];
                   const hasQC = lastInspection && lastInspection.status === "COMPLETED";
+                  const label = modelLabel(dev);
+                  const startsGroup = groupByModel && (index === 0 || modelLabel(devices[index - 1]).toLocaleLowerCase("es") !== label.toLocaleLowerCase("es"));
 
                   return (
-                    <tr key={dev.id} className="hover:bg-slate-50 transition-colors">
+                    <Fragment key={dev.id}>
+                    {startsGroup ? (
+                      <tr className="bg-slate-50/80">
+                        <th colSpan={8} scope="colgroup" className="px-4 py-2 text-left text-[11px] font-bold text-slate-600">
+                          {label} · {visibleCountByModel.get(label.toLocaleLowerCase("es")) ?? 0} equipos
+                        </th>
+                      </tr>
+                    ) : null}
+                    <tr className="hover:bg-slate-50 transition-colors">
                       <td className="px-4 py-4 font-mono font-bold text-slate-800">
                         {dev.imei || dev.serialNumber || "Sin Identificador"}
                       </td>
@@ -526,6 +615,7 @@ export function RevisionBatchDetailView({ batch: initialBatch, isAdmin = false }
                         </div>
                       </td>
                     </tr>
+                    </Fragment>
                   );
                 })}
               </tbody>
