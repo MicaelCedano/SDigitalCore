@@ -33,6 +33,8 @@ const eslintConfig = defineConfig([
     // Artefactos generados de Tauri.
     "src-tauri/target/**",
     "src-tauri/gen/**",
+    // App móvil nativa (React Native): tiene su propio lint y tsconfig.
+    "apps/**",
   ]),
 ]);
 
