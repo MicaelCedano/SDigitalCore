@@ -30,6 +30,8 @@ export type RateLimitStore = {
 export const RATE_LIMITS = {
   loginFailure: { action: "auth.login.failed", windowMs: 15 * 60 * 1000, maxPerKey: 5, maxPerIp: 30 },
   passwordReset: { action: "auth.password_reset.attempt", windowMs: 60 * 60 * 1000, maxPerKey: 3, maxPerIp: 10 },
+  // Clave del dueño del conector MCP/OAuth: un solo "dueño", así que el límite es global.
+  mcpOwnerPassword: { action: "auth.mcp_oauth.failed", windowMs: 15 * 60 * 1000, maxPerKey: 8, maxPerIp: 8 },
   accessRequest: { action: "auth.access_request.attempt", windowMs: 60 * 60 * 1000, maxPerKey: 3, maxPerIp: 5 },
 } satisfies Record<string, RateLimitRule>;
 

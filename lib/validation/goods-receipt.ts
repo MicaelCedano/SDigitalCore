@@ -20,7 +20,7 @@ export const colorVariantSchema = z.object({
     (val) => (typeof val === "string" && val.trim() === "" ? null : val),
     z.string().trim().optional().nullable()
   ),
-  quantity: z.number().int().min(1, "La cantidad debe ser al menos 1").default(1),
+  quantity: z.number().int().min(1, "La cantidad debe ser al menos 1").max(1_000_000, "La cantidad es demasiado grande").default(1),
   unitPrice: z.number().min(0).optional().nullable(),
   imeis: z.string().optional().nullable(),
 });
@@ -33,7 +33,7 @@ export const goodsReceiptItemSchema = z.object({
   model: z.string().optional().nullable(),
   brand: z.string().optional().nullable(),
   capacity: z.string().optional().nullable(),
-  quantity: z.number().int().min(1, "La cantidad debe ser al menos 1"),
+  quantity: z.number().int().min(1, "La cantidad debe ser al menos 1").max(1_000_000, "La cantidad es demasiado grande"),
   unitPrice: z.number().min(0).optional().nullable(),
   condition: z.string().optional().nullable().default("Nuevo"),
   imeiOrSerial: z.string().optional().nullable(),

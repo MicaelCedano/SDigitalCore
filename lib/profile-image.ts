@@ -4,20 +4,48 @@ import sharp from "sharp";
 
 const MAX_ANIMATED_IMAGE_BYTES = 1_500_000;
 
-function parseDataUrl(value: string) {
-  const match = value.match(/^data:(image\/(?:gif|webp));base64,([\s\S]+)$/i);
-  if (!match) return null;
+const ALLOWED_FORMATS = new Set(["png", "jpeg", "webp", "gif"]);
 
-  return {
-    mimeType: match[1].toLowerCase(),
-    buffer: Buffer.from(match[2], "base64"),
-  };
+function parseDataUrl(value: string) {
+  const match = value.match(/^data:image\/(?:png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/i);
+  if (!match) return null;
+  return Buffer.from(match[1], "base64");
 }
 
-/** Compresses animated GIF/WebP avatars without converting them to a static frame. */
+/**
+ * Valida el contenido real de la foto de perfil (no el tipo que declara el
+ * navegador). Las imágenes estáticas se re-codifican a WebP, lo que elimina
+ * cualquier carga oculta; GIF/WebP animados conservan la animación y se
+ * comprimen si superan el límite.
+ */
 export async function fitAnimatedProfileImage(value: string): Promise<string> {
-  const parsed = parseDataUrl(value);
-  if (!parsed || parsed.buffer.byteLength <= MAX_ANIMATED_IMAGE_BYTES) return value;
+  const buffer = parseDataUrl(value);
+  if (!buffer || buffer.byteLength === 0) throw new Error("Usa una foto PNG, JPEG, WebP o GIF.");
+
+  let format: string | undefined;
+  let frameCountProbe = 1;
+  try {
+    const probe = await sharp(buffer, { animated: true, limitInputPixels: 40_000_000, failOn: "error" }).metadata();
+    format = probe.format;
+    frameCountProbe = probe.pages ?? 1;
+  } catch {
+    throw new Error("La foto no es una imagen válida.");
+  }
+  if (!format || !ALLOWED_FORMATS.has(format)) throw new Error("Usa una foto PNG, JPEG, WebP o GIF.");
+
+  if (frameCountProbe <= 1) {
+    const output = await sharp(buffer, { limitInputPixels: 40_000_000 })
+      .rotate()
+      .resize(512, 512, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 85 })
+      .toBuffer();
+    return `data:image/webp;base64,${output.toString("base64")}`;
+  }
+
+  const parsed = { mimeType: `image/${format}`, buffer };
+  if (parsed.buffer.byteLength <= MAX_ANIMATED_IMAGE_BYTES) {
+    return `data:${parsed.mimeType};base64,${buffer.toString("base64")}`;
+  }
 
   const source = sharp(parsed.buffer, { animated: true, failOn: "error" });
   const metadata = await source.metadata();

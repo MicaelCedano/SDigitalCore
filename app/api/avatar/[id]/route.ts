@@ -13,6 +13,7 @@ function cachedHeaders(cacheControl: string, etag: string) {
     "Cache-Control": cacheControl,
     ETag: etag,
     "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
   };
 }
 
