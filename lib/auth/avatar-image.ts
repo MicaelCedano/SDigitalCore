@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 
+// SVG y cualquier otro formato activo quedan fuera: se sirven desde nuestro dominio.
+const SAFE_AVATAR_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"]);
+
 const DATA_URL = /^data:([^;,]+)?(?:;charset=[^;,]+)?;base64,([\s\S]*)$/i;
 
 export type DecodedAvatar =
@@ -49,7 +52,7 @@ export function decodeStoredAvatar(value: string): DecodedAvatar | null {
   const match = stored.match(DATA_URL);
   if (!match) return null;
   const contentType = (match[1] || "").toLowerCase();
-  if (!contentType.startsWith("image/")) return null;
+  if (!SAFE_AVATAR_TYPES.has(contentType)) return null;
   const bytes = Buffer.from(match[2].replace(/\s/g, ""), "base64");
   if (bytes.byteLength === 0) return null;
   return { kind: "bytes", contentType, bytes: new Uint8Array(bytes) };

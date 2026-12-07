@@ -20,6 +20,9 @@ const resetSchema = z.object({
   path: ["confirmPassword"],
 });
 
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
+
 const TOKEN_TTL_MS = 30 * 60 * 1000;
 
 function hashToken(token: string) {
@@ -71,7 +74,7 @@ export async function requestPasswordReset(input: { identifier: string }) {
       to: [user.email],
       subject: "Restablece tu contraseña de SDigitalCore",
       text: `Hola${user.name ? ` ${user.name}` : ""}.\n\nRestablece tu contraseña aquí: ${resetUrl}\n\nEste enlace vence en 30 minutos y solo puede usarse una vez.`,
-      html: `<p>Hola${user.name ? ` ${user.name}` : ""}.</p><p>Haz clic para restablecer tu contraseña:</p><p><a href="${resetUrl}">Restablecer contraseña</a></p><p>Este enlace vence en 30 minutos y solo puede usarse una vez.</p>`,
+      html: `<p>Hola${user.name ? ` ${escapeHtml(user.name)}` : ""}.</p><p>Haz clic para restablecer tu contraseña:</p><p><a href="${resetUrl}">Restablecer contraseña</a></p><p>Este enlace vence en 30 minutos y solo puede usarse una vez.</p>`,
     }),
   });
 

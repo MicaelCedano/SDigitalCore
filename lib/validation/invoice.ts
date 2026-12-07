@@ -4,7 +4,7 @@ export const invoiceItemSchema = z.object({
   description: z.string().min(1, "La descripción del artículo es requerida"),
   sku: z.string().optional().nullable(),
   imeis: z.string().optional().nullable(),
-  quantity: z.number().int().min(1, "La cantidad debe ser al menos 1").default(1),
+  quantity: z.number().int().min(1, "La cantidad debe ser al menos 1").max(1_000_000, "La cantidad es demasiado grande").default(1),
   unitPrice: z.number().min(0, "El precio unitario no puede ser negativo").default(0),
   tax: z.number().min(0).default(0),
   totalPrice: z.number().min(0).default(0),

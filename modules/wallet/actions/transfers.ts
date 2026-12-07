@@ -39,7 +39,7 @@ export async function transferBetweenAccountsAction(input: unknown): Promise<Res
       .object({
         fromAccountId: z.string().min(1),
         toAccountId: z.string().min(1),
-        amount: z.number().finite().positive("El monto debe ser mayor a 0"),
+        amount: z.number().finite().positive("El monto debe ser mayor a 0").max(100_000_000).transform((value) => Math.round(value * 100) / 100),
       })
       .safeParse(input);
     if (!parsed.success) return { success: false, error: "Datos de transferencia inválidos." };
@@ -61,7 +61,13 @@ export async function transferBetweenAccountsAction(input: unknown): Promise<Res
       if (!from) throw new Error("La cuenta de origen no pertenece a tu wallet.");
       if (!to) throw new Error("La cuenta de destino no pertenece a tu wallet.");
 
-      if (amount > Number(from.balance)) {
+      // Descuento condicional: el saldo se comprueba y se descuenta en una sola
+      // sentencia, así dos solicitudes simultáneas no pueden gastar el mismo dinero.
+      const debited = await tx.walletAccount.updateMany({
+        where: { id: from.id, balance: { gte: amount } },
+        data: { balance: { decrement: amount } },
+      });
+      if (debited.count !== 1) {
         throw new Error(`Saldo insuficiente en "${from.name}" (${new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(Number(from.balance))}).`);
       }
 
@@ -93,10 +99,6 @@ export async function transferBetweenAccountsAction(input: unknown): Promise<Res
         },
       });
 
-      await tx.walletAccount.update({
-        where: { id: from.id },
-        data: { balance: { decrement: amount } },
-      });
       await tx.walletAccount.update({
         where: { id: to.id },
         data: { balance: { increment: amount } },

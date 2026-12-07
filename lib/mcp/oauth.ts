@@ -324,6 +324,28 @@ function recordFailure(ip: string): void {
   if (passwordFailures.size > 1000) passwordFailures.clear();
 }
 
+type OwnerAttempt = { allowed: boolean; release: () => Promise<void> };
+
+/**
+ * Límite compartido entre instancias (tabla audit_log). Si la base de datos no
+ * responde en 4 s se devuelve null y solo rige el límite en memoria de arriba.
+ */
+async function reserveOwnerAttempt(ip: string): Promise<OwnerAttempt | null> {
+  try {
+    const work = (async () => {
+      const [{ prisma }, { RATE_LIMITS, reserveRateLimitedAttempt }] = await Promise.all([
+        import('@/lib/db/prisma'),
+        import('@/lib/security/rate-limit'),
+      ]);
+      return reserveRateLimitedAttempt(prisma, RATE_LIMITS.mcpOwnerPassword, 'mcp-owner', ip === 'local' ? null : ip);
+    })();
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
+    return await Promise.race([work, timeout]);
+  } catch {
+    return null;
+  }
+}
+
 function clearFailures(ip: string): void {
   passwordFailures.delete(ip);
 }
@@ -881,6 +903,18 @@ export async function handleAuthorize(req: Request): Promise<Response> {
     );
   }
 
+  const shared = await reserveOwnerAttempt(ip);
+  if (shared && !shared.allowed) {
+    return htmlPage(
+      authorizeForm(
+        { ...input, resource: validated.resource, scope: validated.scope },
+        validated.client.name,
+        'Demasiados intentos. Espera unos minutos.'
+      ),
+      429
+    );
+  }
+
   const expected = oauthPassword() as string;
   if (!password || !passwordsMatch(password, expected)) {
     recordFailure(ip);
@@ -895,6 +929,7 @@ export async function handleAuthorize(req: Request): Promise<Response> {
   }
 
   clearFailures(ip);
+  if (shared) await shared.release().catch(() => undefined);
   const code = issueCode(origin, input, validated.resource, validated.scope);
   return redirectBack(input.redirectUri, origin, { code, state: input.state }, 303);
 }

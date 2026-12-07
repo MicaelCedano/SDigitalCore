@@ -37,7 +37,7 @@ export async function requestWithdrawalAction(input: unknown): Promise<Result<{
     const persisted = await getPersistedCurrentUser();
     if (!persisted) return { success: false, error: "Sesión no persistida." };
 
-    const parsed = z.object({ amount: z.number().finite().positive("El monto debe ser mayor a 0") }).safeParse(input);
+    const parsed = z.object({ amount: z.number().finite().positive("El monto debe ser mayor a 0").max(100_000_000) }).safeParse(input);
     if (!parsed.success) return { success: false, error: "El monto debe ser mayor a 0" };
     const { amount } = parsed.data;
 
@@ -58,7 +58,12 @@ export async function requestWithdrawalAction(input: unknown): Promise<Result<{
       const principal = wallet.accounts[0];
       if (!principal) throw new Error("No se encontró la cuenta Principal.");
 
-      if (adjustedAmount > Number(principal.balance)) {
+      // Descuento condicional atómico: evita retiros simultáneos que dejen saldo negativo.
+      const debited = await tx.walletAccount.updateMany({
+        where: { id: principal.id, balance: { gte: adjustedAmount } },
+        data: { balance: { decrement: adjustedAmount } },
+      });
+      if (debited.count !== 1) {
         throw new Error(`Saldo insuficiente en tu cuenta Principal.`);
       }
 
@@ -74,10 +79,6 @@ export async function requestWithdrawalAction(input: unknown): Promise<Result<{
           secureToken,
           actorId: actor.id,
         },
-      });
-      await tx.walletAccount.update({
-        where: { id: principal.id },
-        data: { balance: { decrement: adjustedAmount } },
       });
       await tx.wallet.update({
         where: { id: wallet.id },
