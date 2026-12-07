@@ -339,7 +339,11 @@ async function reserveOwnerAttempt(ip: string): Promise<OwnerAttempt | null> {
       ]);
       return reserveRateLimitedAttempt(prisma, RATE_LIMITS.mcpOwnerPassword, 'mcp-owner', ip === 'local' ? null : ip);
     })();
-    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000));
+    let timedOut = false;
+    const timeout = new Promise<null>((resolve) => setTimeout(() => { timedOut = true; resolve(null); }, 4000));
+    // Si la reserva termina después del plazo, nadie la liberará: se borra aquí
+    // para que una autorización correcta no quede contada como intento fallido.
+    work.then((late) => { if (timedOut) return late.release(); }).catch(() => undefined);
     return await Promise.race([work, timeout]);
   } catch {
     return null;
