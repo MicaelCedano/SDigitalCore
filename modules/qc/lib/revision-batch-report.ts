@@ -40,12 +40,19 @@ export const qcReportColumns = [
   "#", "IMEI / Serie", "Marca", "Modelo", "Capacidad (GB)", "Resultado QC", "Grado", "Batería", "Observaciones",
 ];
 
+function outcomeRank(device: ReportDevice) {
+  const inspection = device.inspections?.[0];
+  if (inspection?.status !== "COMPLETED") return 2;
+  return inspection.result === "FUNCTIONAL" ? 0 : 1;
+}
+
 export function sortQcDevicesByModel(devices: ReportDevice[]): ReportDevice[] {
   return devices
     .map((device, index) => ({ device, index, model: normalizeModelName(device.model) }))
     .sort((a, b) => {
       const modelComparison = a.model.localeCompare(b.model, "es-DO", { numeric: true, sensitivity: "base" });
-      return modelComparison || a.index - b.index;
+      // Dentro de cada modelo: funcionales arriba, defectuosos abajo y pendientes al final.
+      return modelComparison || outcomeRank(a.device) - outcomeRank(b.device) || a.index - b.index;
     })
     .map(({ device }) => device);
 }

@@ -36,13 +36,20 @@ export function compareModels(a: string, b: string) {
   return collator.compare(a, b);
 }
 
-/** Ordena por modelo (iPhone 12 antes que iPhone 14) y luego por capacidad; conserva el orden original en empates. */
+/** Funcionales primero, luego defectuosos y al final los pendientes. */
+export function outcomeRank(device: BatchDeviceLike) {
+  const outcome = qcOutcome(device);
+  return outcome === "FUNCTIONAL" ? 0 : outcome === "NON_FUNCTIONAL" ? 1 : 2;
+}
+
+/** Ordena por modelo (iPhone 12 antes que iPhone 14), luego capacidad y resultado (funcionales arriba, defectuosos abajo); conserva el orden original en empates. */
 export function sortDevicesByModel<T extends BatchDeviceLike>(devices: readonly T[]): T[] {
   return devices
     .map((device, index) => ({ device, index }))
     .sort((a, b) =>
       compareModels(modelLabel(a.device), modelLabel(b.device)) ||
       (a.device.storageGb ?? 0) - (b.device.storageGb ?? 0) ||
+      outcomeRank(a.device) - outcomeRank(b.device) ||
       a.index - b.index,
     )
     .map(({ device }) => device);
