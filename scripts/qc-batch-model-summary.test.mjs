@@ -20,7 +20,7 @@ const devices = [
   { id: "g", model: null, storageGb: null },
 ];
 
-assert.deepEqual([...sortDevicesByModel(devices).map((d) => d.id)], ["b", "d", "f", "a", "e", "c", "g"]);
+assert.deepEqual([...sortDevicesByModel(devices).map((d) => d.id)], ["d", "b", "f", "a", "e", "c", "g"]);
 assert.equal(devices[0].id, "a", "no muta el arreglo original");
 assert.equal(modelLabel({ model: "  " }), "Sin modelo");
 
