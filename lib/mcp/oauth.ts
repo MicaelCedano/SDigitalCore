@@ -155,7 +155,10 @@ export function canonicalResource(value: string): string | null {
   return `${url.protocol}//${url.host}${path}`;
 }
 
+const CLAUDE_CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
+
 export function isAllowedRedirectUri(uri: string): boolean {
+  if (uri === CLAUDE_CALLBACK) return true;
   let url: URL;
   try {
     url = new URL(uri);
@@ -785,7 +788,7 @@ export async function handleRegister(req: Request): Promise<Response> {
     return oauthError(
       400,
       'invalid_client_metadata',
-      'Solo se aceptan retornos de chatgpt.com, chat.openai.com o localhost.'
+      'La dirección de retorno no está permitida.'
     );
   }
 
@@ -919,8 +922,10 @@ export async function handleAuthorize(req: Request): Promise<Response> {
     );
   }
 
-  const expected = oauthPassword() as string;
-  if (!password || !passwordsMatch(password, expected)) {
+  const claudePassword = process.env.MCP_OAUTH_CLAUDE_PASSWORD;
+  const matchesClaude = input.redirectUri === CLAUDE_CALLBACK &&
+    !!claudePassword && passwordsMatch(password, claudePassword);
+  if (!password || (!matchesClaude && !passwordsMatch(password, oauthPassword() as string))) {
     recordFailure(ip);
     return htmlPage(
       authorizeForm(

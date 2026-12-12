@@ -81,6 +81,18 @@ async function run() {
   }));
   assert.equal(evil.status, 400);
 
+  const claudeRedirect = "https://claude.ai/api/mcp/auth_callback";
+  assert.equal(isAllowedRedirectUri("https://claude.ai/other"), false);
+  assert.equal(isAllowedRedirectUri("https://claude.ai.evil.com/api/mcp/auth_callback"), false);
+  assert.equal(isAllowedRedirectUri(claudeRedirect + "?next=elsewhere"), false);
+  const claude = await handleRegister(jsonRequest("/oauth/register", {
+    client_name: "Claude",
+    redirect_uris: [claudeRedirect],
+    token_endpoint_auth_method: "none",
+  }));
+  assert.equal(claude.status, 201);
+  const claudeClient = await claude.json();
+
   const registered = await handleRegister(jsonRequest("/oauth/register", {
     client_name: "ChatGPT",
     redirect_uris: [REDIRECT, "https://chatgpt.com/connector_platform_oauth_redirect"],
@@ -110,6 +122,27 @@ async function run() {
 
   const wrong = await handleAuthorize(formRequest("/oauth/authorize", new URLSearchParams({ ...fields, password: "no" })));
   assert.match(await wrong.text(), /Clave incorrecta/);
+
+  const password = randomBytes(32).toString("base64url");
+  const claudeFields = {
+    ...fields,
+    client_id: claudeClient.client_id,
+    redirect_uri: claudeRedirect,
+    password,
+  };
+  const authorizeClaude = () => handleAuthorize(
+    formRequest("/oauth/authorize", new URLSearchParams(claudeFields))
+  );
+  delete process.env.MCP_OAUTH_CLAUDE_PASSWORD;
+  assert.match(await (await authorizeClaude()).text(), /Clave incorrecta/);
+  process.env.MCP_OAUTH_CLAUDE_PASSWORD = password;
+  const claudeApproval = await authorizeClaude();
+  assert.equal(claudeApproval.status, 303);
+  assert.ok(new URL(claudeApproval.headers.get("location") || "").searchParams.has("code"));
+  const otherClient = await handleAuthorize(
+    formRequest("/oauth/authorize", new URLSearchParams({ ...fields, password }))
+  );
+  assert.match(await otherClient.text(), /Clave incorrecta/);
 
   const approved = await handleAuthorize(formRequest("/oauth/authorize", new URLSearchParams({ ...fields, password: process.env.MCP_OAUTH_PASSWORD || "" })));
   assert.equal(approved.status, 303);
