@@ -51,8 +51,8 @@ export function sortQcDevicesByModel(devices: ReportDevice[]): ReportDevice[] {
     .map((device, index) => ({ device, index, model: normalizeModelName(device.model) }))
     .sort((a, b) => {
       const modelComparison = a.model.localeCompare(b.model, "es-DO", { numeric: true, sensitivity: "base" });
-      // Dentro de cada modelo: funcionales arriba, defectuosos abajo y pendientes al final.
-      return modelComparison || outcomeRank(a.device) - outcomeRank(b.device) || a.index - b.index;
+      // Primero todos los funcionales, luego los defectuosos y al final los pendientes; dentro de cada grupo, por modelo.
+      return outcomeRank(a.device) - outcomeRank(b.device) || modelComparison || a.index - b.index;
     })
     .map(({ device }) => device);
 }
