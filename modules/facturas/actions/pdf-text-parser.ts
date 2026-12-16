@@ -44,6 +44,8 @@ const COLORS = [
 
 const IMEI_PATTERN = /(?<!\d)\d(?:[\s-]?\d){14}(?!\d)/g;
 const AMAZON_SERIAL_PATTERN = /(?<![A-Z0-9])YTAMZ\d{4}(?![A-Z0-9])/gi;
+// Seriales alfanuméricos de consolas y otros equipos (ej. Nintendo Switch 2: HAW5058840).
+const ALPHANUMERIC_SERIAL_PATTERN = /(?<![A-Z0-9])[A-Z]{2,4}\d{7,12}(?![A-Z0-9])/gi;
 const MOTOROLA_CAPACITY_PATTERN = /\b(?:\d+\s*\+\s*)?\d+\s*GB\b/gi;
 
 function truncateMotorolaAfterCapacity(value: string): string {
@@ -75,7 +77,10 @@ function extractIdentifiers(value: string): string[] {
   const imeis = (value.match(IMEI_PATTERN) ?? [])
     .map((candidate) => candidate.replace(/\D/g, ""))
     .filter((candidate) => candidate.length === 15);
-  const serials = (value.match(AMAZON_SERIAL_PATTERN) ?? []).map((candidate) => candidate.toUpperCase());
+  const serials = [
+    ...(value.match(AMAZON_SERIAL_PATTERN) ?? []),
+    ...(value.match(ALPHANUMERIC_SERIAL_PATTERN) ?? []),
+  ].map((candidate) => candidate.toUpperCase());
 
   return Array.from(new Set([...imeis, ...serials]));
 }
@@ -84,6 +89,7 @@ function stripIdentifiers(value: string): string {
   return value
     .replace(IMEI_PATTERN, " ")
     .replace(AMAZON_SERIAL_PATTERN, " ")
+    .replace(ALPHANUMERIC_SERIAL_PATTERN, " ")
     .replace(/\b(?:IMEI(?:\s*[12])?|SERIE|SERIAL|S\s*\/\s*N|N\s*\/\s*S|SN)\b\s*[:#-]?/gi, " ")
     .replace(/^[\s:;,|/-]+|[\s:;,|/-]+$/g, "")
     .replace(/\s{2,}/g, " ")
