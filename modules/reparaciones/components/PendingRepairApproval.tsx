@@ -62,22 +62,60 @@ export function PendingRepairApproval({ initialJobs, initialRates }: { initialJo
   async function handleApproveAll() {
     setBulkBusy(true);
     setMessage("");
+    // Se congela la tarifa efectiva de cada trabajo antes de procesar: así guardar una
+    // tarifa nueva en un trabajo no cambia el monto de los siguientes del mismo técnico.
     const payload = jobs.map((job) => {
       const raw = customMonto[job.id];
-      const parsed = raw !== undefined && raw !== "" ? Number(raw) : undefined;
+      const typed = raw !== undefined && raw !== "" ? Number(raw) : undefined;
+      const hasTyped = typed !== undefined && !Number.isNaN(typed) && typed >= 0;
       return {
         jobId: job.id,
-        customMonto: parsed !== undefined && !Number.isNaN(parsed) && parsed >= 0 ? parsed : undefined,
-        saveAsDefault: saveDefault[job.id] || undefined,
+        customMonto: hasTyped ? typed : jobPreview(job).monto,
+        saveAsDefault: hasTyped ? saveDefault[job.id] || undefined : undefined,
       };
     });
-    const res = await approveAllPendingRepairJobsAction({ jobs: payload });
+    const BATCH = 200;
+    const merged: BulkApproveRepairSummary = {
+      approved: [], failed: [], byTechnician: [], totalTrabajos: 0, totalEquiposPagados: 0, totalEquiposNoPagados: 0, totalMonto: 0,
+    };
+    const rows = new Map<string, BulkApproveRepairSummary["byTechnician"][number]>();
+    let firstError = "";
+    for (let i = 0; i < payload.length; i += BATCH) {
+      const part = await approveAllPendingRepairJobsAction({ jobs: payload.slice(i, i + BATCH) });
+      if (!part.success) {
+        firstError = part.error;
+        break;
+      }
+      merged.approved.push(...part.data.approved);
+      merged.failed.push(...part.data.failed);
+      merged.totalTrabajos += part.data.totalTrabajos;
+      merged.totalEquiposPagados += part.data.totalEquiposPagados;
+      merged.totalEquiposNoPagados += part.data.totalEquiposNoPagados;
+      merged.totalMonto += part.data.totalMonto;
+      for (const row of part.data.byTechnician) {
+        const prev = rows.get(row.technicianId);
+        if (prev) {
+          prev.trabajos += row.trabajos;
+          prev.equiposPagados += row.equiposPagados;
+          prev.equiposNoPagados += row.equiposNoPagados;
+          prev.montoTotal += row.montoTotal;
+          prev.balanceActual = row.balanceActual;
+        } else {
+          rows.set(row.technicianId, { ...row });
+        }
+      }
+    }
+    merged.byTechnician = [...rows.values()];
     setBulkBusy(false);
     setConfirmAll(false);
-    if (!res.success) {
+    if (firstError && merged.totalTrabajos === 0 && merged.failed.length === 0) {
       setMessageTone("error");
-      setMessage(res.error);
+      setMessage(firstError);
       return;
+    }
+    const res = { success: true as const, data: merged };
+    if (firstError) {
+      merged.failed.push({ jobId: "", jobCode: "(lote restante)", error: firstError });
     }
     setSummary(res.data);
     setMessageTone(res.data.failed.length > 0 ? "error" : "ok");
