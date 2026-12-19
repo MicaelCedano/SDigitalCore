@@ -43,7 +43,15 @@ type RepairDashboardPayload = {
   } | null;
 };
 
-type ApproveRepairJobResult = { jobCode: string; equipos: number; montoPorEquipo: number; montoTotal: number };
+type ApproveRepairJobResult = {
+  jobCode: string;
+  equipos: number;
+  equiposNoPagados?: number;
+  technicianId?: string;
+  technicianName?: string | null;
+  montoPorEquipo: number;
+  montoTotal: number;
+};
 
 const repairDashboardInputSchema = z.object({
   queuePage: z.coerce.number().int().min(1).max(1000).default(1),
@@ -470,7 +478,7 @@ export async function approveRepairJobAction(input: { jobId: string; customMonto
           },
         });
 
-        return { success: true as const, data: { jobCode: job.jobCode, equipos: 0, montoPorEquipo, montoTotal: 0 } };
+        return { success: true as const, data: { jobCode: job.jobCode, equipos: 0, equiposNoPagados: unrepairedItems, technicianId: job.technicianId, technicianName: job.technician?.name || job.technician?.username, montoPorEquipo, montoTotal: 0 } };
       }
 
       // Idempotencia: cada job paga una sola vez
@@ -527,7 +535,7 @@ export async function approveRepairJobAction(input: { jobId: string; customMonto
         },
       });
 
-       return { success: true as const, data: { jobCode: job.jobCode, equipos: repairedItems.length, montoPorEquipo, montoTotal } };
+       return { success: true as const, data: { jobCode: job.jobCode, equipos: repairedItems.length, equiposNoPagados: unrepairedItems, technicianId: job.technicianId, technicianName: job.technician?.name || job.technician?.username, montoPorEquipo, montoTotal } };
     });
   } catch (error) {
     if (error instanceof Error) return { success: false, error: error.message };
@@ -538,5 +546,115 @@ export async function approveRepairJobAction(input: { jobId: string; customMonto
     revalidatePath("/wallet");
     revalidatePath("/garantias");
     revalidatePath("/dashboard");
+  }
+}
+
+// ============================================================
+// Aprobación acumulada: aprueba y paga todos los trabajos pendientes de una vez.
+// Cada trabajo se procesa en su propia transacción (approveRepairJobAction), así un
+// fallo en uno no revierte los demás y el resumen indica qué quedó pendiente.
+// ============================================================
+
+export type BulkApproveRepairSummary = {
+  approved: Array<ApproveRepairJobResult & { technicianId: string; technicianName: string }>;
+  failed: Array<{ jobId: string; jobCode: string; error: string }>;
+  byTechnician: Array<{ technicianId: string; technicianName: string; trabajos: number; equiposPagados: number; equiposNoPagados: number; montoTotal: number; balanceActual: number }>;
+  totalTrabajos: number;
+  totalEquiposPagados: number;
+  totalEquiposNoPagados: number;
+  totalMonto: number;
+};
+
+export async function approveAllPendingRepairJobsAction(input: {
+  jobs: Array<{ jobId: string; customMonto?: number; saveAsDefault?: boolean }>;
+}): Promise<Result<BulkApproveRepairSummary>> {
+  try {
+    const actor = await requirePermission("reparaciones.write");
+    const persistedActor = await getPersistedCurrentUser();
+    if (persistedActor?.roleCode !== "ADMIN") {
+      return fail(new Error("Solo un administrador puede aprobar pagos de reparaciones."));
+    }
+    const parsed = z.object({
+      jobs: z.array(z.object({
+        jobId: z.string().min(1),
+        customMonto: z.number().min(0).max(100000).optional(),
+        saveAsDefault: z.boolean().optional(),
+      })).min(1).max(200),
+    }).safeParse(input);
+    if (!parsed.success) return { success: false, error: "Datos inválidos." };
+
+    const approved: BulkApproveRepairSummary["approved"] = [];
+    const failed: BulkApproveRepairSummary["failed"] = [];
+    const codes = await prisma.repairJob.findMany({
+      where: { id: { in: parsed.data.jobs.map((j) => j.jobId) } },
+      select: { id: true, jobCode: true },
+    });
+    const codeById = new Map(codes.map((c) => [c.id, c.jobCode]));
+
+    for (const job of parsed.data.jobs) {
+      const res = await approveRepairJobAction(job);
+      if (res.success) {
+        approved.push({
+          ...res.data,
+          technicianId: res.data.technicianId ?? "",
+          technicianName: res.data.technicianName ?? "Técnico",
+        });
+      } else {
+        failed.push({ jobId: job.jobId, jobCode: codeById.get(job.jobId) ?? job.jobId, error: res.error });
+      }
+    }
+
+    const grouped = new Map<string, BulkApproveRepairSummary["byTechnician"][number]>();
+    for (const item of approved) {
+      const row = grouped.get(item.technicianId) ?? {
+        technicianId: item.technicianId,
+        technicianName: item.technicianName,
+        trabajos: 0,
+        equiposPagados: 0,
+        equiposNoPagados: 0,
+        montoTotal: 0,
+        balanceActual: 0,
+      };
+      row.trabajos += 1;
+      row.equiposPagados += item.equipos;
+      row.equiposNoPagados += item.equiposNoPagados ?? 0;
+      row.montoTotal += item.montoTotal;
+      grouped.set(item.technicianId, row);
+    }
+    const wallets = await prisma.wallet.findMany({
+      where: { userId: { in: [...grouped.keys()] } },
+      select: { userId: true, balance: true },
+    });
+    for (const w of wallets) {
+      const row = grouped.get(w.userId);
+      if (row) row.balanceActual = Number(w.balance);
+    }
+    const byTechnician = [...grouped.values()];
+
+    await logAudit({
+      userId: actor.id,
+      action: "repair.approve_bulk",
+      module: "reparaciones",
+      entityType: "RepairJob",
+      entityId: "bulk",
+      afterData: {
+        aprobados: approved.map((a) => a.jobCode),
+        fallidos: failed,
+        totalMonto: approved.reduce((n, a) => n + a.montoTotal, 0),
+        date: santoDomingoDateString(),
+      },
+    });
+
+    return ok({
+      approved,
+      failed,
+      byTechnician,
+      totalTrabajos: approved.length,
+      totalEquiposPagados: approved.reduce((n, a) => n + a.equipos, 0),
+      totalEquiposNoPagados: approved.reduce((n, a) => n + (a.equiposNoPagados ?? 0), 0),
+      totalMonto: approved.reduce((n, a) => n + a.montoTotal, 0),
+    });
+  } catch (error) {
+    return fail(error);
   }
 }
