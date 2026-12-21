@@ -10,6 +10,7 @@ import { santoDomingoDateString } from "@/modules/garantias/lib/document-number"
 import { createEvent } from "@/modules/garantias/lib/warranty-operations";
 import { assignCasesToTechnician } from "@/modules/garantias/actions/warranty";
 import { revalidatePath } from "next/cache";
+import { mergeClientRows, summarizeItemsByClient, type RepairClientRow } from "@/modules/reparaciones/lib/client-summary";
 
 const REPAIR_RATE_FALLBACK = 50; // RD$ por equipo reparado (fórmula SDigitalSystem)
 
@@ -51,6 +52,7 @@ type ApproveRepairJobResult = {
   technicianName?: string | null;
   montoPorEquipo: number;
   montoTotal: number;
+  clientes?: RepairClientRow[];
 };
 
 const repairDashboardInputSchema = z.object({
@@ -478,7 +480,7 @@ export async function approveRepairJobAction(input: { jobId: string; customMonto
           },
         });
 
-        return { success: true as const, data: { jobCode: job.jobCode, equipos: 0, equiposNoPagados: unrepairedItems, technicianId: job.technicianId, technicianName: job.technician?.name || job.technician?.username, montoPorEquipo, montoTotal: 0 } };
+        return { success: true as const, data: { jobCode: job.jobCode, equipos: 0, equiposNoPagados: unrepairedItems, technicianId: job.technicianId, technicianName: job.technician?.name || job.technician?.username, montoPorEquipo, montoTotal: 0, clientes: summarizeItemsByClient(job.items, montoPorEquipo) } };
       }
 
       // Idempotencia: cada job paga una sola vez
@@ -535,7 +537,7 @@ export async function approveRepairJobAction(input: { jobId: string; customMonto
         },
       });
 
-       return { success: true as const, data: { jobCode: job.jobCode, equipos: repairedItems.length, equiposNoPagados: unrepairedItems, technicianId: job.technicianId, technicianName: job.technician?.name || job.technician?.username, montoPorEquipo, montoTotal } };
+       return { success: true as const, data: { jobCode: job.jobCode, equipos: repairedItems.length, equiposNoPagados: unrepairedItems, technicianId: job.technicianId, technicianName: job.technician?.name || job.technician?.username, montoPorEquipo, montoTotal, clientes: summarizeItemsByClient(job.items, montoPorEquipo) } };
     });
   } catch (error) {
     if (error instanceof Error) return { success: false, error: error.message };
@@ -558,6 +560,7 @@ export async function approveRepairJobAction(input: { jobId: string; customMonto
 export type BulkApproveRepairSummary = {
   approved: Array<ApproveRepairJobResult & { technicianId: string; technicianName: string }>;
   failed: Array<{ jobId: string; jobCode: string; error: string }>;
+  byClient: RepairClientRow[];
   byTechnician: Array<{ technicianId: string; technicianName: string; trabajos: number; equiposPagados: number; equiposNoPagados: number; montoTotal: number; balanceActual: number }>;
   totalTrabajos: number;
   totalEquiposPagados: number;
@@ -630,6 +633,7 @@ export async function approveAllPendingRepairJobsAction(input: {
       if (row) row.balanceActual = Number(w.balance);
     }
     const byTechnician = [...grouped.values()];
+    const byClient = mergeClientRows(...approved.map((a) => a.clientes ?? []));
 
     await logAudit({
       userId: actor.id,
@@ -648,6 +652,7 @@ export async function approveAllPendingRepairJobsAction(input: {
     return ok({
       approved,
       failed,
+      byClient,
       byTechnician,
       totalTrabajos: approved.length,
       totalEquiposPagados: approved.reduce((n, a) => n + a.equipos, 0),
