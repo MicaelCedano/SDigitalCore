@@ -90,6 +90,13 @@ export async function refreshMobileSession(refreshToken: string) {
   });
   if (rotated.count !== 1) return null;
 
+  // El widget y la revisión de avisos viven mientras se use la app. Alargar todos
+  // los del usuario es seguro: cada uno exige además su sesión principal vigente.
+  await prisma.session.updateMany({
+    where: { userId: user.id, sessionToken: { startsWith: "w:" }, expires: { gt: new Date() } },
+    data: { expires: days(WIDGET_TTL_DAYS) },
+  });
+
   return {
     accessToken: signAccessToken(current.id, user.id),
     expiresIn: ACCESS_TTL_SECONDS,
@@ -119,10 +126,10 @@ export async function widgetActor(widgetToken: string) {
       where: { sessionToken: storedWidgetToken(widgetToken) },
       select: { userId: true, expires: true, user: { select: userSelect } },
     }),
-    prisma.session.findUnique({ where: { id: sid }, select: { userId: true } }),
+    prisma.session.findUnique({ where: { id: sid }, select: { userId: true, expires: true } }),
   ]);
-  // Si la sesión principal se cerró, el widget también queda fuera.
-  if (!widget || !parent || parent.userId !== widget.userId) return null;
+  // Si la sesión principal se cerró o venció, el widget también queda fuera.
+  if (!widget || !parent || parent.userId !== widget.userId || parent.expires < new Date()) return null;
   if (widget.expires < new Date() || widget.user.status !== "ACTIVE") return null;
   return { user: publicUser(widget.user) };
 }
