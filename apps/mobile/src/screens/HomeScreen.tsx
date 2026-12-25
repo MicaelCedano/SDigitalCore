@@ -93,6 +93,9 @@ export function HomeScreen() {
   const pending = useLoad(getPending);
   const { data } = home;
   const items = pending.data?.items ?? [];
+  // Sin la lista completa no se puede decir que todo está al día.
+  const failed = [pending.error, ...(pending.data?.errors ?? [])].filter(Boolean);
+  const complete = Boolean(pending.data) && !failed.length;
   const [tab, setTab] = useState<PendingKind>('reparacion');
   const today = greetingNow();
 
@@ -225,7 +228,7 @@ export function HomeScreen() {
           </Card>
         ) : null}
         <ErrorBox
-          message={[home.error, pending.error].filter(Boolean).join('\n')}
+          message={[home.error, ...failed].filter(Boolean).join('\n')}
           retry={reload}
         />
         {!data && home.busy ? <Skeleton /> : null}
@@ -239,7 +242,11 @@ export function HomeScreen() {
                   ACCENT.rose,
                   money(money4.total),
                   'Pagos por autorizar',
-                  money4.count ? `${money4.count} pendiente${money4.count === 1 ? '' : 's'}` : 'Al día',
+                  money4.count
+                    ? `${money4.count} pendiente${money4.count === 1 ? '' : 's'}`
+                    : complete
+                    ? 'Al día'
+                    : null,
                   () => openList(),
                 )
               : null}
@@ -255,7 +262,7 @@ export function HomeScreen() {
                 icon,
                 color,
                 kpi.value,
-                data.isAdmin && kpi.key === 'reparacion' ? 'Equipos en taller' : kpi.label,
+                kpi.label,
                 kpiBadge(kpi.key, kpi.value),
                 kind
                   ? () => openList(kind)
@@ -314,6 +321,10 @@ export function HomeScreen() {
             </View>
             {selected.length ? (
               selected.slice(0, 5).map(row)
+            ) : !complete ? (
+              <Text style={[s.small, { textAlign: 'center', padding: 24, borderTopWidth: 1, borderColor: c.border }]}>
+                {failed.length ? 'No se pudo cargar esta lista. Desliza para reintentar.' : 'Cargando…'}
+              </Text>
             ) : (
               <View style={{ alignItems: 'center', gap: 8, padding: 24, borderTopWidth: 1, borderColor: c.border }}>
                 <CircleCheck color={ACCENT.emerald} size={28} />
