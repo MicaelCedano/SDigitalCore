@@ -77,7 +77,11 @@ export function SearchScreen() {
   }
 
   return (
-    <Screen title="Buscar IMEI" scroll={false}>
+    <Screen
+      bar="Buscar IMEI"
+      title="Historial por IMEI"
+      subtitle="Busca un equipo en garantías, control de calidad, reparaciones y desbloqueos."
+      scroll={false}>
       <View style={s.row}>
         <TextInput
           accessibilityLabel="Buscar IMEI"

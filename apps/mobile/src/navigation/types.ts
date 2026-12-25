@@ -9,7 +9,6 @@ export type TabRoutes = {
   Inicio: undefined;
   Pendientes: { kind?: PendingKind; id?: string } | undefined;
   Buscar: { query?: string } | undefined;
-  Consultar: undefined;
 };
 export type RootRoutes = {
   Login: undefined;

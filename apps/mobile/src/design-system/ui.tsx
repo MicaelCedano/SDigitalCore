@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -6,42 +6,63 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  ChevronLeft,
+  ArrowLeft,
+  Bell,
   ChevronRight,
+  Menu,
+  Search,
   type LucideIcon,
 } from 'lucide-react-native';
 import { useApp } from '../state/AppContext';
+import { nav, shell } from '../navigation/shell';
 
-// Mismos colores que la web; el modo oscuro es propio de la app.
+// Misma paleta que la web (slate, indigo y violeta de Tailwind); el modo oscuro es propio de la app.
 export const light = {
-  background: '#F4F7FB',
+  background: '#F8FAFC',
   surface: '#FFFFFF',
-  text: '#101828',
-  muted: '#667085',
-  border: '#E4E7EC',
-  primary: '#4F46E5',
+  subtle: '#F8FAFC',
+  text: '#0F172B',
+  secondary: '#45556C',
+  muted: '#62748E',
+  faint: '#90A1B9',
+  border: '#E2E8F0',
+  primary: '#4F39F6',
   soft: '#EEF2FF',
-  success: '#027A48',
-  danger: '#B42318',
-  warning: '#B54708',
+  success: '#007A55',
+  danger: '#C70036',
+  warning: '#BB4D00',
 };
-export const dark = {
+export const dark: typeof light = {
   background: '#0B1020',
   surface: '#141A2B',
-  text: '#F2F4F7',
-  muted: '#98A2B3',
+  subtle: '#1B2236',
+  text: '#F1F5F9',
+  secondary: '#CAD5E2',
+  muted: '#90A1B9',
+  faint: '#62748E',
   border: '#252D42',
-  primary: '#A5B4FC',
+  primary: '#A3B3FF',
   soft: '#232A4A',
-  success: '#6CE9A6',
-  danger: '#FDA29B',
-  warning: '#FEC84B',
+  success: '#5EE9B5',
+  danger: '#FFA1AD',
+  warning: '#FFD230',
 };
+/** Acentos de las tarjetas de la web. */
+export const ACCENT = {
+  indigo: '#4F39F6',
+  violet: '#7F22FE',
+  rose: '#EC003F',
+  amber: '#E17100',
+  blue: '#155DFC',
+  emerald: '#009966',
+};
+export const MONO = 'monospace';
 export const FONT = 'Inter';
 export function useUI() {
   const app = useApp();
@@ -50,30 +71,23 @@ export function useUI() {
     () =>
       StyleSheet.create({
         screen: { flex: 1, backgroundColor: c.background },
-        content: { padding: 18, width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 36, gap: 20 },
+        content: { padding: 16, width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 36, gap: 16 },
         title: {
-          fontFamily: FONT,
-          fontSize: 26,
-          lineHeight: 32,
-          fontWeight: '800',
-          color: c.text,
-          letterSpacing: -1.1,
-        },
+          fontFamily: FONT, fontSize: 22, lineHeight: 28, fontWeight: '700', color: c.text, letterSpacing: -0.6 },
         subtitle: {
-          fontFamily: FONT, fontSize: 14, lineHeight: 21, color: c.muted },
+          fontFamily: FONT, fontSize: 12.5, lineHeight: 18, color: c.muted },
         label: {
-          fontFamily: FONT, fontSize: 13, fontWeight: '600', color: c.muted },
+          fontFamily: FONT, fontSize: 12, fontWeight: '600', color: c.muted },
         heading: {
-          fontFamily: FONT,
-          fontSize: 19,
-          fontWeight: '700',
-          color: c.text,
-          letterSpacing: -0.4,
-        },
+          fontFamily: FONT, fontSize: 15, lineHeight: 20, fontWeight: '700', color: c.text, letterSpacing: -0.2 },
         body: {
-          fontFamily: FONT, fontSize: 15, lineHeight: 22, color: c.text },
+          fontFamily: FONT, fontSize: 13.5, lineHeight: 20, color: c.text },
         small: {
-          fontFamily: FONT, fontSize: 12, lineHeight: 18, color: c.muted },
+          fontFamily: FONT, fontSize: 12, lineHeight: 17, color: c.muted },
+        code: {
+          fontFamily: MONO, fontSize: 12, fontWeight: '700', color: c.primary },
+        figure: {
+          fontFamily: MONO, fontSize: 22, fontWeight: '700', color: c.text, letterSpacing: -0.5 },
         row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
         between: {
           flexDirection: 'row',
@@ -83,47 +97,49 @@ export function useUI() {
         },
         card: {
           backgroundColor: c.surface,
-          borderRadius: 18,
-          padding: 18,
+          borderRadius: 16,
+          padding: 16,
           borderWidth: 1,
           borderColor: c.border,
-          gap: 14,
+          gap: 12,
+          elevation: app.dark ? 0 : 1,
+          shadowColor: '#0F172B',
         },
         input: {
           fontFamily: FONT,
-          minHeight: 54,
-          borderRadius: 16,
+          minHeight: 46,
+          borderRadius: 12,
           borderWidth: 1,
           borderColor: c.border,
           backgroundColor: c.surface,
-          paddingHorizontal: 16,
-          paddingVertical: 13,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
           color: c.text,
-          fontSize: 16,
+          fontSize: 14,
         },
         icon: {
-          width: 48,
-          height: 48,
+          width: 40,
+          height: 40,
           alignItems: 'center',
           justifyContent: 'center',
-          borderRadius: 16,
+          borderRadius: 12,
           backgroundColor: c.soft,
         },
         pill: {
           alignSelf: 'flex-start',
           paddingHorizontal: 10,
-          paddingVertical: 5,
+          paddingVertical: 3,
           backgroundColor: c.soft,
           borderRadius: 20,
         },
         error: {
           fontFamily: FONT,
-          padding: 14,
-          borderRadius: 14,
-          backgroundColor: app.dark ? '#3A2029' : '#FEF3F2',
+          padding: 12,
+          borderRadius: 12,
+          backgroundColor: app.dark ? '#3A2029' : '#FFF1F2',
           color: c.danger,
-          fontSize: 14,
-          lineHeight: 20,
+          fontSize: 13,
+          lineHeight: 19,
         },
         divider: { height: 1, backgroundColor: c.border },
         flex: { flex: 1 },
@@ -136,6 +152,7 @@ export function useUI() {
 export function Screen({
   children,
   title,
+  bar,
   eyebrow,
   subtitle,
   back,
@@ -143,60 +160,132 @@ export function Screen({
   right,
 }: {
   children: React.ReactNode;
-  title: string;
+  title?: string;
+  /** Título de la barra superior, como en la web. */
+  bar?: string;
   eyebrow?: string;
   subtitle?: string;
   back?: () => void;
   scroll?: boolean;
   right?: React.ReactNode;
 }) {
-  const { c, s } = useUI();
-  const header = (
-    <View style={{ gap: 10 }}>
-      {back ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Volver"
-          onPress={back}
-          style={[s.row, { minHeight: 44, alignSelf: 'flex-start' }]}
-        >
-          <ChevronLeft color={c.primary} size={22} />
-          <Text style={[s.label, { color: c.primary }]}>Volver</Text>
-        </Pressable>
-      ) : null}
+  const { s, c } = useUI();
+  const header = title ? (
+    <View style={{ gap: 4 }}>
+      {eyebrow ? <Text style={s.label}>{eyebrow}</Text> : null}
       <View style={s.between}>
-        <View style={s.flex}>
-          {eyebrow ? (
-            <Text style={[s.label, { marginBottom: 7, letterSpacing: 1 }]}>
-              {eyebrow.toUpperCase()}
-            </Text>
-          ) : null}
-          <Text accessibilityRole="header" style={s.title}>
-            {title}
-          </Text>
-        </View>
+        <Text accessibilityRole="header" style={[s.title, s.flex]}>
+          {title}
+        </Text>
         {right}
       </View>
       {subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}
     </View>
-  );
+  ) : null;
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={s.screen}>
-      {scroll ? (
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={s.content}
-        >
-          {header}
-          {children}
-        </ScrollView>
-      ) : (
-        <View style={[s.content, s.flex]}>
-          {header}
-          {children}
-        </View>
-      )}
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={[s.screen, { backgroundColor: c.surface }]}>
+      <TopBar title={bar ?? 'SDigitalCore'} back={back} />
+      <View style={s.screen}>
+        {scroll ? (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={s.content}>
+            {header}
+            {children}
+          </ScrollView>
+        ) : (
+          <View style={[s.content, s.flex, { paddingBottom: 0 }]}>
+            {header}
+            {children}
+          </View>
+        )}
+      </View>
     </SafeAreaView>
+  );
+}
+
+/** Barra superior de la web: menú, título, búsqueda, avisos y usuario. */
+export function TopBar({ title, back }: { title: string; back?: () => void }) {
+  const { c } = useUI();
+  const { user } = useApp();
+  const wide = useWindowDimensions().width >= 720;
+  const { pending } = useSyncExternalStore(shell.subscribe, shell.get);
+  const initials = (user?.name || user?.email || 'U')
+    .split(' ')
+    .slice(0, 2)
+    .map((part: string) => part[0])
+    .join('')
+    .toUpperCase();
+  const button = { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' } as const;
+  return (
+    <View
+      style={{
+        height: 60,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 8,
+        gap: 4,
+        backgroundColor: c.surface,
+        borderBottomWidth: 1,
+        borderColor: c.border,
+      }}>
+      {back ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={back} style={button}>
+          <ArrowLeft color={c.muted} size={20} />
+        </Pressable>
+      ) : wide ? (
+        <View style={{ width: 8 }} />
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel="Abrir navegación" onPress={shell.openDrawer} style={button}>
+          <Menu color={c.muted} size={20} />
+        </Pressable>
+      )}
+      <Text
+        numberOfLines={1}
+        style={{ flex: 1, fontFamily: FONT, fontSize: 16, fontWeight: '700', letterSpacing: -0.3, color: c.text }}>
+        {title}
+      </Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Buscar un IMEI" onPress={() => nav.go('Tabs', { screen: 'Buscar' })} style={button}>
+        <Search color={c.muted} size={18} />
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Pendientes" onPress={() => nav.go('Tabs', { screen: 'Pendientes' })} style={button}>
+        <Bell color={c.muted} size={18} />
+        {pending > 0 ? (
+          <View style={{ position: 'absolute', top: 6, right: 4, minWidth: 17, height: 17, paddingHorizontal: 3, borderRadius: 9, backgroundColor: ACCENT.rose, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontFamily: FONT, color: '#FFFFFF', fontSize: 10, fontWeight: '700' }}>
+              {pending > 99 ? '99+' : pending}
+            </Text>
+          </View>
+        ) : null}
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Mi cuenta"
+        onPress={() => nav.go('Account')}
+        style={{ width: 36, height: 36, marginLeft: 4, marginRight: 4, borderRadius: 18, backgroundColor: ACCENT.violet, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontFamily: FONT, color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>{initials}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** Etiqueta redondeada de la web. */
+export function Badge({ label, color }: { label: string; color: string }) {
+  return (
+    <View style={{ paddingHorizontal: 9, paddingVertical: 3, borderRadius: 20, backgroundColor: `${color}14`, borderWidth: 1, borderColor: `${color}30`, flexShrink: 1 }}>
+      <Text style={{ fontFamily: FONT, fontSize: 11, fontWeight: '700', color }}>{label}</Text>
+    </View>
+  );
+}
+
+/** Cuadro de color con el icono, como en las tarjetas de la web. */
+export function IconBox({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
+  return (
+    <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: `${color}14`, borderWidth: 1, borderColor: `${color}1F` }}>
+      <Icon color={color} size={18} />
+    </View>
   );
 }
 
@@ -231,7 +320,7 @@ export function Button({
   testID?: string;
 }) {
   const { c } = useUI();
-  const color = secondary ? (danger ? c.danger : c.primary) : '#FFFFFF';
+  const color = secondary ? (danger ? c.danger : c.secondary) : '#FFFFFF';
   return (
     <Pressable
       testID={testID}
@@ -240,24 +329,26 @@ export function Button({
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => ({
-        minHeight: 54,
-        paddingHorizontal: 18,
-        paddingVertical: 14,
-        borderRadius: 17,
+        minHeight: 44,
+        paddingHorizontal: 16,
+        paddingVertical: 11,
+        borderRadius: 12,
         flexDirection: 'row',
         justifyContent: 'center',
         alignItems: 'center',
         gap: 9,
-        backgroundColor: secondary ? c.soft : danger ? '#B42318' : '#4F46E5',
+        backgroundColor: secondary ? c.surface : danger ? ACCENT.rose : ACCENT.indigo,
+        borderWidth: secondary ? 1 : 0,
+        borderColor: c.border,
         opacity: disabled || loading ? 0.5 : pressed ? 0.8 : 1,
       })}
     >
       {loading ? (
         <ActivityIndicator color={color} />
       ) : Icon ? (
-        <Icon color={color} size={19} />
+        <Icon color={color} size={16} />
       ) : null}
-      <Text style={{ fontFamily: FONT, color, fontSize: 15, fontWeight: '700', flexShrink: 1 }}>
+      <Text style={{ fontFamily: FONT, color, fontSize: 13, fontWeight: '700', flexShrink: 1 }}>
         {label}
       </Text>
     </Pressable>

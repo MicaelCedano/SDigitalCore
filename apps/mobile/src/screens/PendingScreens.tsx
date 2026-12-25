@@ -14,7 +14,9 @@ import {
   type RouteProp,
 } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Screen, Skeleton, useUI } from '../design-system/ui';
+import { Badge, MONO, Screen, Skeleton, TopBar, useUI } from '../design-system/ui';
+import { shell } from '../navigation/shell';
+import { KIND_COLOR } from '../services/status';
 import { Chip, ErrorBox, useLoad } from '../components/common';
 import { getPending } from '../api/endpoints';
 import { dateText, money } from '../format';
@@ -40,6 +42,9 @@ export function PendingScreen() {
     if (params?.kind) setFilter(params.kind);
   }, [params]);
   const items = data?.items ?? [];
+  useEffect(() => {
+    if (data) shell.setPending(data.items.length);
+  }, [data]);
   const visible = items.filter(item => !filter || item.kind === filter);
   const open = (item: PendingItem) =>
     wide
@@ -99,19 +104,17 @@ export function PendingScreen() {
             wide && selected?.id === item.id ? { borderColor: c.primary } : null,
           ]}>
           <View style={s.between}>
-            <Text style={[s.label, { color: c.primary }]}>
-              {PENDING_LABELS[item.kind]}
-            </Text>
+            <Badge label={PENDING_LABELS[item.kind]} color={KIND_COLOR[item.kind]} />
             <Text style={s.small}>{dateText(item.date)}</Text>
           </View>
           <View style={s.between}>
             <Text style={[s.heading, s.flex]}>{item.title}</Text>
             {item.amount !== null ? (
-              <Text style={s.heading}>{money(item.amount)}</Text>
+              <Text style={[s.heading, { fontFamily: MONO }]}>{money(item.amount)}</Text>
             ) : null}
           </View>
           <Text style={s.small}>
-            {item.code} · {item.subtitle}
+            <Text style={s.code}>{item.code}</Text> · {item.subtitle}
           </Text>
         </Pressable>
       )}
@@ -120,17 +123,23 @@ export function PendingScreen() {
 
   if (!wide)
     return (
-      <Screen title="Pendientes" scroll={false}>
+      <Screen
+        bar="Pendientes"
+        title="Trabajos por Aprobar y Pagar"
+        subtitle="Pagos y solicitudes que esperan tu respuesta."
+        scroll={false}>
         {list}
       </Screen>
     );
   return (
     <SafeAreaView
       edges={['top', 'right']}
-      style={[s.screen, { flexDirection: 'row' }]}>
+      style={[s.screen, { backgroundColor: c.surface }]}>
+      <TopBar title="Pendientes" />
+      <View style={[s.screen, { flexDirection: 'row' }]}>
       <View style={{ width: 340, padding: 16, gap: 14 }}>
         <Text accessibilityRole="header" style={s.title}>
-          Pendientes
+          Por aprobar y pagar
         </Text>
         {list}
       </View>
@@ -151,22 +160,28 @@ export function PendingScreen() {
           </Text>
         )}
       </View>
+      </View>
     </SafeAreaView>
   );
 }
 
 export function PendingDetailScreen() {
-  const { s } = useUI();
+  const { s, c } = useUI();
   const navigation = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const { params } = useRoute<RouteProp<RootRoutes, 'Pending'>>();
   return (
-    <SafeAreaView edges={['left', 'right', 'bottom']} style={s.screen}>
-      <PendingDetail
-        key={`${params.kind}:${params.id}`}
-        kind={params.kind}
-        id={params.id}
-        done={() => navigation.goBack()}
-      />
+    <SafeAreaView
+      edges={['top', 'left', 'right', 'bottom']}
+      style={[s.screen, { backgroundColor: c.surface }]}>
+      <TopBar title={PENDING_LABELS[params.kind]} back={() => navigation.goBack()} />
+      <View style={s.screen}>
+        <PendingDetail
+          key={`${params.kind}:${params.id}`}
+          kind={params.kind}
+          id={params.id}
+          done={() => navigation.goBack()}
+        />
+      </View>
     </SafeAreaView>
   );
 }

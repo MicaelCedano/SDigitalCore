@@ -43,7 +43,7 @@ export function AccountScreen() {
   }
 
   return (
-    <Screen title="Mi cuenta" back={() => navigation.goBack()}>
+    <Screen bar="Mi perfil" title="Mi cuenta" back={() => navigation.goBack()}>
       <Card>
         <Text style={s.heading}>{app.user?.name || app.user?.email}</Text>
         <Text style={s.subtitle}>{app.user?.roleCode}</Text>

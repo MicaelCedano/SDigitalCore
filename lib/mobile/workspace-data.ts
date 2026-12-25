@@ -1,6 +1,6 @@
 import { getWarehouseProductsAction } from "@/modules/almacen/actions/warehouse";
 import { getGoodsReceiptsAction } from "@/modules/almacen/actions/goods-receipt";
-import { listWarrantyCases } from "@/modules/garantias/actions/warranty";
+import { getWarrantyDashboardStats, listWarrantyCases } from "@/modules/garantias/actions/warranty";
 import {
   getPendingRepairJobsAction,
   getRepairDashboardAction,
@@ -129,11 +129,15 @@ export async function readWorkspaceModule(
         ],
       })
     );
+    // Las tres tarjetas de la web, con su misma fórmula de unidades.
+    const sum = (value: (item: Row) => number) => items.reduce((acc, item) => acc + value(item), 0);
+    const loose = sum((item) => Number(item.looseUnits || 0));
     metrics = [
-      field("Productos en consulta", items.length),
+      field("Equipos sin caja", `${loose} uds`),
+      field("Total Cajas en Stock", `${sum((item) => Number(item.boxes || 0))} cajas`),
       field(
-        "Unidades en consulta",
-        items.reduce((sum, item) => sum + Number(item.totalUnits), 0)
+        "Unidades Totales Calculadas",
+        `${sum((item) => Number(item.boxes || 0) * Number(item.unitsPerBox || 1) + Number(item.looseUnits || 0))} uds`
       ),
     ];
     notice =
@@ -190,7 +194,16 @@ export async function readWorkspaceModule(
       })
     );
     total = Number(result.total);
-    metrics = [field("Casos encontrados", total)];
+    // Mismas tarjetas que el panel de garantías de la web.
+    const stats = row(data(await getWarrantyDashboardStats()));
+    metrics = [
+      field("Casos activos", stats.ACTIVE_TOTAL ?? 0),
+      field("Recibidos", stats.RECEIVED ?? 0),
+      field("En reparación", stats.IN_REPAIR ?? 0),
+      field("Del técnico", stats.RECEIVED_FROM_TECHNICIAN ?? 0),
+      field("En suplidor", stats.SENT_TO_SUPPLIER ?? 0),
+      field("Más de 30 días", stats.OPEN_30_PLUS ?? 0),
+    ];
     alreadyPaged = true;
     notice =
       "Incluye casos activos, entregados y archivados. Resultados paginados de la búsqueda.";
@@ -303,7 +316,15 @@ export async function readWorkspaceModule(
       "Últimos 100 documentos coincidentes. Los conduces muestran sus equipos sin importes de factura.";
   } else if (key === "qc") {
     if (actor.roleCode === "ADMIN") {
-      entries = rows(data(await getRevisionBatchesAction(query))).map((item) =>
+      const batches = rows(data(await getRevisionBatchesAction(query)));
+      const inStatus = (...states: string[]) => batches.filter((batch) => states.includes(String(batch.status))).length;
+      metrics = [
+        field("Total Lotes", batches.length),
+        field("En Revisión / Pendientes", inStatus("IN_REVIEW", "PENDING_REVIEW", "SUBMITTED")),
+        field("Lotes Completados", inStatus("COMPLETED")),
+        field("Total Equipos Recibidos", `${batches.reduce((acc, batch) => acc + Number(batch.totalDevices || 0), 0)} uds`),
+      ];
+      entries = batches.map((item) =>
         entry(item, {
           title: text(item.batchNumber),
           code: text(item.batchNumber),

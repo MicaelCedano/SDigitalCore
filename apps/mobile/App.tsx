@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   AppState as NativeAppState,
@@ -14,9 +14,10 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { Drawer, Sidebar } from './src/components/Sidebar';
+import { nav } from './src/navigation/shell';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ClipboardCheck, Grid2x2, House, Search } from 'lucide-react-native';
-import { FONT, useUI } from './src/design-system/ui';
+import { useUI } from './src/design-system/ui';
 import { AppProvider, useApp } from './src/state/AppContext';
 import type { RootRoutes, TabRoutes } from './src/navigation/types';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -27,7 +28,6 @@ import {
 } from './src/screens/PendingScreens';
 import { SearchScreen } from './src/screens/SearchScreen';
 import {
-  ConsultScreen,
   EntryScreen,
   ModuleScreen,
 } from './src/screens/ConsultScreens';
@@ -41,45 +41,13 @@ const Stack = createNativeStackNavigator<RootRoutes>();
 const Tabs = createBottomTabNavigator<TabRoutes>();
 const navigationRef = createNavigationContainerRef<RootRoutes>();
 
-const ICONS = {
-  Inicio: House,
-  Pendientes: ClipboardCheck,
-  Buscar: Search,
-  Consultar: Grid2x2,
-};
-
+/** La navegación es el menú lateral, como en la web: sin barra inferior. */
 function MainTabs() {
-  const { c } = useUI();
-  const wide = useWindowDimensions().width >= 720;
   return (
-    <Tabs.Navigator
-      screenOptions={({ route }) => {
-        const Icon = ICONS[route.name];
-        return {
-          headerShown: false,
-          tabBarPosition: wide ? 'left' : 'bottom',
-          // En pantallas anchas, riel lateral estrecho con el texto bajo el icono.
-          tabBarVariant: wide ? 'material' : 'uikit',
-          tabBarLabelPosition: 'below-icon',
-          tabBarActiveBackgroundColor: wide ? c.soft : undefined,
-          tabBarActiveTintColor: c.primary,
-          tabBarInactiveTintColor: c.muted,
-          tabBarStyle: {
-            backgroundColor: c.surface,
-            borderColor: c.border,
-          },
-          tabBarLabelStyle: { fontFamily: FONT, fontWeight: '600' },
-          tabBarIcon: ({ color, size }) => <Icon color={color} size={size} />,
-        };
-      }}>
+    <Tabs.Navigator screenOptions={{ headerShown: false }} tabBar={() => null}>
       <Tabs.Screen name="Inicio" component={HomeScreen} />
       <Tabs.Screen name="Pendientes" component={PendingScreen} />
-      <Tabs.Screen
-        name="Buscar"
-        component={SearchScreen}
-        options={{ title: 'Buscar IMEI' }}
-      />
-      <Tabs.Screen name="Consultar" component={ConsultScreen} />
+      <Tabs.Screen name="Buscar" component={SearchScreen} />
     </Tabs.Navigator>
   );
 }
@@ -87,6 +55,11 @@ function MainTabs() {
 function QcList({ navigation }: { navigation: { goBack: () => void } }) {
   return <QcListScreen back={() => navigation.goBack()} />;
 }
+
+nav.go = (name, params) => {
+  if (navigationRef.isReady())
+    (navigationRef.navigate as (n: string, p?: object) => void)(name, params);
+};
 
 /** Al tocar un aviso se abre directamente ese pendiente. */
 function openTarget(target: Target) {
@@ -100,6 +73,13 @@ function openTarget(target: Target) {
 function Root() {
   const { c } = useUI();
   const { loading, user, dark, version } = useApp();
+  const wide = useWindowDimensions().width >= 720;
+  const [current, setCurrent] = useState('Inicio');
+  const track = useCallback(() => {
+    const route = navigationRef.getCurrentRoute();
+    const params = route?.params as { module?: string } | undefined;
+    setCurrent(params?.module ?? route?.name ?? 'Inicio');
+  }, []);
 
   const consume = useCallback(() => {
     if (!user) return;
@@ -138,9 +118,20 @@ function Root() {
   return (
     <>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.background }}>
+      {wide && user ? (
+        <View style={{ width: 250, borderRightWidth: 1, borderColor: c.border }}>
+          <Sidebar current={current} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1 }}>
       <NavigationContainer
         ref={navigationRef}
-        onReady={consume}
+        onReady={() => {
+          consume();
+          track();
+        }}
+        onStateChange={track}
         theme={{
           ...base,
           colors: {
@@ -156,11 +147,7 @@ function Root() {
           {user ? (
             <>
               <Stack.Screen name="Tabs" component={MainTabs} />
-              <Stack.Screen
-                name="Pending"
-                component={PendingDetailScreen}
-                options={{ headerShown: true, title: 'Detalle' }}
-              />
+              <Stack.Screen name="Pending" component={PendingDetailScreen} />
               <Stack.Screen name="Module" component={ModuleScreen} />
               <Stack.Screen name="Entry" component={EntryScreen} />
               <Stack.Screen name="QcList" component={QcList} />
@@ -172,6 +159,9 @@ function Root() {
           )}
         </Stack.Navigator>
       </NavigationContainer>
+      </View>
+      </View>
+      {!wide && user ? <Drawer current={current} /> : null}
     </>
   );
 }
