@@ -10,7 +10,13 @@ import {
   Boxes,
   BriefcaseBusiness,
   Building2,
+  CircleCheck,
   ClipboardList,
+  Clock3,
+  Inbox,
+  Layers,
+  Truck,
+  UserCheck,
   FileCheck,
   FileText,
   LockOpen,
@@ -54,6 +60,23 @@ const PAGE: Record<WorkspaceKey, { bar: string; title: string; subtitle: string;
   facturas: { bar: 'Facturas y comprobantes', title: 'Facturas y comprobantes', subtitle: 'Ventas y comprobantes registrados', icon: FileText },
   wallet: { bar: 'SDigitalCore', title: 'Mi Wallet', subtitle: 'Saldo y movimientos', icon: Wallet },
   configuracion: { bar: 'Configuración', title: 'Configuración', subtitle: 'Clientes, proveedores y sucursales', icon: Building2 },
+};
+
+// Icono y color de cada tarjeta de resumen, como en la web.
+const METRIC: Record<string, [LucideIcon, string]> = {
+  'Casos activos': [Inbox, ACCENT.indigo],
+  Recibidos: [FileCheck, ACCENT.blue],
+  'En reparación': [Wrench, ACCENT.amber],
+  'Del técnico': [UserCheck, ACCENT.violet],
+  'En suplidor': [Truck, ACCENT.amber],
+  'Más de 30 días': [Clock3, ACCENT.rose],
+  'Total Lotes': [Package, ACCENT.blue],
+  'En Revisión / Pendientes': [Clock3, ACCENT.amber],
+  'Lotes Completados': [CircleCheck, ACCENT.emerald],
+  'Total Equipos Recibidos': [Layers, ACCENT.indigo],
+  'Equipos sin caja': [Package, '#62748E'],
+  'Total Cajas en Stock': [Boxes, ACCENT.amber],
+  'Unidades Totales Calculadas': [Layers, ACCENT.indigo],
 };
 
 const nameOf = (key: WorkspaceKey) =>
@@ -145,15 +168,18 @@ export function ModuleScreen() {
               message={error}
               retry={() => setAttempt(value => value + 1)}
             />
-            {data?.metrics.map(metric => (
-              <View key={metric.label} style={[s.card, s.between]}>
-                <View style={s.flex}>
-                  <Text style={s.label}>{metric.label}</Text>
-                  <Text style={s.figure}>{metric.value}</Text>
+            {data?.metrics.map(metric => {
+              const [icon, color] = METRIC[metric.label] ?? [info.icon, ACCENT.indigo];
+              return (
+                <View key={metric.label} style={[s.card, s.between]}>
+                  <View style={s.flex}>
+                    <Text style={s.label}>{metric.label}</Text>
+                    <Text style={[s.title, { fontSize: 24 }]}>{metric.value}</Text>
+                  </View>
+                  <IconBox icon={icon} color={color} />
                 </View>
-                <IconBox icon={info.icon} color={ACCENT.indigo} />
-              </View>
-            ))}
+              );
+            })}
             <TextInput
               accessibilityLabel={`Buscar en ${nameOf(module)}`}
               placeholder="Buscar por nombre, código o IMEI..."
