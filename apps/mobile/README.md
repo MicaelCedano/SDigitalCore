@@ -14,7 +14,7 @@ App nativa en React Native + Expo (módulos) y TypeScript. Habla solo con
 
 ## Desarrollo
 
-Node 22, Java 17 y Android SDK 36.
+Node 22, Java 17 y Android SDK 37.
 
 ```bash
 npm ci
