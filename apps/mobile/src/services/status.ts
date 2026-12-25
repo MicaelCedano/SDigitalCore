@@ -39,3 +39,15 @@ const labels: Record<string, string> = {
 export function statusLabel(value: string) {
   return labels[value] ?? value.replaceAll('_', ' ');
 }
+
+/** Color de cada tipo de pendiente, como en la web. */
+export const KIND_COLOR = {
+  reparacion: '#EC003F',
+  desbloqueo: '#E17100',
+  qc: '#4F39F6',
+  retiro: '#009966',
+  almacen: '#E17100',
+  acceso: '#4F39F6',
+  imei: '#155DFC',
+  tarea: '#7F22FE',
+} as const;

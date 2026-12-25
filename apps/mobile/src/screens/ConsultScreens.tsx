@@ -7,22 +7,25 @@ import {
 } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
+  Boxes,
+  BriefcaseBusiness,
+  Building2,
   ClipboardList,
+  FileCheck,
   FileText,
   LockOpen,
   Package,
-  ShieldCheck,
-  Truck,
+  ScanSearch,
   Wallet,
   Wrench,
-  Building2,
-  ListChecks,
   type LucideIcon,
 } from 'lucide-react-native';
 import {
+  ACCENT,
+  Badge,
   Button,
   Card,
-  Row,
+  IconBox,
   Screen,
   Skeleton,
   useUI,
@@ -32,7 +35,6 @@ import { getModulePage } from '../api/endpoints';
 import { dateText } from '../format';
 import { errorText } from '../services/native';
 import { statusLabel } from '../services/status';
-import { useApp } from '../state/AppContext';
 import type { RootRoutes } from '../navigation/types';
 import {
   WORKSPACE_MODULES,
@@ -40,48 +42,22 @@ import {
   type WorkspacePage,
 } from '../../../../lib/mobile/workspace-contract';
 
-const ICONS: Record<WorkspaceKey, LucideIcon> = {
-  qc: ListChecks,
-  almacen: Package,
-  recibos: Truck,
-  garantias: ShieldCheck,
-  reparaciones: Wrench,
-  desbloqueos: LockOpen,
-  'centro-trabajo': ClipboardList,
-  facturas: FileText,
-  wallet: Wallet,
-  configuracion: Building2,
+// Icono, títulos y textos de cada sección, como en la web.
+const PAGE: Record<WorkspaceKey, { bar: string; title: string; subtitle: string; icon: LucideIcon }> = {
+  qc: { bar: 'Control de calidad', title: 'Lotes de Revisión (Compras)', subtitle: 'Lotes recibidos de proveedores para auditoría y Control de Calidad', icon: Package },
+  almacen: { bar: 'Almacén y solicitudes', title: 'Almacén & Inventario General', subtitle: 'Control de productos por cajas, unidades sueltas, marcas y capacidad', icon: Boxes },
+  recibos: { bar: 'Recibo de mercancía', title: 'Recibo de mercancía', subtitle: 'Registro de ingreso de productos', icon: ClipboardList },
+  garantias: { bar: 'Gestión de Garantías', title: 'Gestión de Garantías', subtitle: 'Controla cada caso desde el ingreso hasta la entrega.', icon: FileCheck },
+  reparaciones: { bar: 'SDigitalCore', title: 'Reparaciones', subtitle: 'Reportes de reparaciones de técnicos y sus pagos', icon: Wrench },
+  desbloqueos: { bar: 'SDigitalCore', title: 'Solicitudes de Desbloqueo', subtitle: 'Desbloqueos por IMEI y su estado de pago', icon: LockOpen },
+  'centro-trabajo': { bar: 'SDigitalCore', title: 'Centro de Trabajo', subtitle: 'Tareas operativas y asignaciones del equipo.', icon: BriefcaseBusiness },
+  facturas: { bar: 'Facturas y comprobantes', title: 'Facturas y comprobantes', subtitle: 'Ventas y comprobantes registrados', icon: FileText },
+  wallet: { bar: 'SDigitalCore', title: 'Mi Wallet', subtitle: 'Saldo y movimientos', icon: Wallet },
+  configuracion: { bar: 'Configuración', title: 'Configuración', subtitle: 'Clientes, proveedores y sucursales', icon: Building2 },
 };
+
 const nameOf = (key: WorkspaceKey) =>
   WORKSPACE_MODULES.find(module => module.key === key)!.name;
-
-export function ConsultScreen() {
-  const { s } = useUI();
-  const { modules, modulesError, reloadModules } = useApp();
-  const navigation = useNavigation<NativeStackNavigationProp<RootRoutes>>();
-  return (
-    <Screen title="Consultar">
-      <ErrorBox message={modulesError} retry={reloadModules} />
-      {modules.length ? (
-        <Card>
-          {modules.map(module => (
-            <Row
-              key={module.key}
-              icon={ICONS[module.key]}
-              title={module.name}
-              subtitle={module.subtitle}
-              onPress={() =>
-                navigation.navigate('Module', { module: module.key })
-              }
-            />
-          ))}
-        </Card>
-      ) : (
-        <Text style={s.subtitle}>No hay secciones disponibles.</Text>
-      )}
-    </Screen>
-  );
-}
 
 export function ModuleScreen() {
   const { s, c } = useUI();
@@ -95,6 +71,12 @@ export function ModuleScreen() {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const generation = useRef(0);
+  const info = PAGE[module];
+  // La misma pantalla cambia de sección al usar el menú.
+  useEffect(() => {
+    setQuery('');
+    setData(null);
+  }, [module]);
   useEffect(() => {
     const id = ++generation.current;
     setBusy(true);
@@ -134,20 +116,7 @@ export function ModuleScreen() {
   }
 
   return (
-    <Screen
-      title={nameOf(module)}
-      back={() => navigation.goBack()}
-      scroll={false}>
-      <TextInput
-        accessibilityLabel={`Buscar en ${nameOf(module)}`}
-        placeholder="Nombre, código o IMEI"
-        placeholderTextColor={c.muted}
-        value={query}
-        onChangeText={setQuery}
-        maxLength={80}
-        autoCapitalize="none"
-        style={s.input}
-      />
+    <Screen bar={info.bar} scroll={false}>
       <FlatList
         data={data?.entries ?? []}
         keyExtractor={item => item.id}
@@ -155,19 +124,46 @@ export function ModuleScreen() {
         onRefresh={() => setAttempt(value => value + 1)}
         contentContainerStyle={{ gap: 10, paddingBottom: 24 }}
         ListHeaderComponent={
-          <View style={{ gap: 10 }}>
+          <View style={{ gap: 12 }}>
+            <View style={[s.card, s.row]}>
+              <IconBox icon={info.icon} color={ACCENT.indigo} />
+              <View style={s.flex}>
+                <Text accessibilityRole="header" style={s.title}>
+                  {info.title}
+                </Text>
+                <Text style={s.subtitle}>{info.subtitle}</Text>
+              </View>
+            </View>
+            {module === 'qc' ? (
+              <Button
+                label="Revisar mis equipos"
+                icon={ScanSearch}
+                onPress={() => navigation.navigate('QcList')}
+              />
+            ) : null}
             <ErrorBox
               message={error}
               retry={() => setAttempt(value => value + 1)}
             />
             {data?.metrics.map(metric => (
-              <View key={metric.label} style={s.between}>
-                <Text style={s.label}>{metric.label}</Text>
-                <Text style={[s.heading, { color: c.primary }]}>
-                  {metric.value}
-                </Text>
+              <View key={metric.label} style={[s.card, s.between]}>
+                <View style={s.flex}>
+                  <Text style={s.label}>{metric.label}</Text>
+                  <Text style={s.figure}>{metric.value}</Text>
+                </View>
+                <IconBox icon={info.icon} color={ACCENT.indigo} />
               </View>
             ))}
+            <TextInput
+              accessibilityLabel={`Buscar en ${nameOf(module)}`}
+              placeholder="Buscar por nombre, código o IMEI..."
+              placeholderTextColor={c.faint}
+              value={query}
+              onChangeText={setQuery}
+              maxLength={80}
+              autoCapitalize="none"
+              style={s.input}
+            />
             {data?.notice ? <Text style={s.small}>{data.notice}</Text> : null}
             {!data && busy ? <Skeleton /> : null}
           </View>
@@ -183,12 +179,12 @@ export function ModuleScreen() {
             onPress={() => navigation.navigate('Entry', { module, item })}
             style={[s.card, { gap: 4 }]}>
             <View style={s.between}>
-              <Text style={[s.label, { color: c.primary }]}>{statusLabel(item.status)}</Text>
-              <Text style={s.small}>{dateText(item.date)}</Text>
+              <Text style={s.code}>{item.code}</Text>
+              <Badge label={statusLabel(item.status)} color={ACCENT.indigo} />
             </View>
             <Text style={s.heading}>{item.title}</Text>
             <Text style={s.small}>
-              {[item.code, item.subtitle].filter(Boolean).join(' · ')}
+              {[item.subtitle, dateText(item.date)].filter(Boolean).join(' · ')}
             </Text>
           </Pressable>
         )}
@@ -200,12 +196,6 @@ export function ModuleScreen() {
                 secondary
                 loading={busy}
                 onPress={() => void more()}
-              />
-            ) : null}
-            {module === 'qc' ? (
-              <Button
-                label="Revisar mis equipos"
-                onPress={() => navigation.navigate('QcList')}
               />
             ) : null}
           </View>
@@ -223,6 +213,7 @@ export function EntryScreen() {
   } = useRoute<RouteProp<RootRoutes, 'Entry'>>();
   return (
     <Screen
+      bar={PAGE[module].bar}
       title={item.title}
       eyebrow={nameOf(module)}
       subtitle={item.code || item.subtitle}
