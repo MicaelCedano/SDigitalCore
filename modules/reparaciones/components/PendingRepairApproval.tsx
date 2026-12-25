@@ -21,6 +21,7 @@ import {
   getTechnicianRepairRatesAction,
   saveTechnicianRepairRateAction,
 } from "@/modules/reparaciones/actions/repairs";
+import { mergeClientRows, summarizeItemsByClient } from "@/modules/reparaciones/lib/client-summary";
 
 export function PendingRepairApproval({ initialJobs, initialRates }: { initialJobs: any[]; initialRates: any[] }) {
   const [jobs, setJobs] = useState<any[]>(initialJobs || []);
@@ -59,6 +60,10 @@ export function PendingRepairApproval({ initialJobs, initialRates }: { initialJo
     { pagan: 0, noPagan: 0, total: 0 },
   );
 
+  const pendingByClient = mergeClientRows(
+    ...jobs.map((job) => summarizeItemsByClient(job.items, jobPreview(job).monto)),
+  );
+
   async function handleApproveAll() {
     setBulkBusy(true);
     setMessage("");
@@ -76,9 +81,10 @@ export function PendingRepairApproval({ initialJobs, initialRates }: { initialJo
     });
     const BATCH = 200;
     const merged: BulkApproveRepairSummary = {
-      approved: [], failed: [], byTechnician: [], totalTrabajos: 0, totalEquiposPagados: 0, totalEquiposNoPagados: 0, totalMonto: 0,
+      approved: [], failed: [], byClient: [], byTechnician: [], totalTrabajos: 0, totalEquiposPagados: 0, totalEquiposNoPagados: 0, totalMonto: 0,
     };
     const rows = new Map<string, BulkApproveRepairSummary["byTechnician"][number]>();
+    const clientParts: BulkApproveRepairSummary["byClient"][] = [];
     let firstError = "";
     for (let i = 0; i < payload.length; i += BATCH) {
       const part = await approveAllPendingRepairJobsAction({ jobs: payload.slice(i, i + BATCH) });
@@ -86,6 +92,7 @@ export function PendingRepairApproval({ initialJobs, initialRates }: { initialJo
         firstError = part.error;
         break;
       }
+      clientParts.push(part.data.byClient);
       merged.approved.push(...part.data.approved);
       merged.failed.push(...part.data.failed);
       merged.totalTrabajos += part.data.totalTrabajos;
@@ -106,6 +113,7 @@ export function PendingRepairApproval({ initialJobs, initialRates }: { initialJo
       }
     }
     merged.byTechnician = [...rows.values()];
+    merged.byClient = mergeClientRows(...clientParts);
     setBulkBusy(false);
     setConfirmAll(false);
     if (firstError && merged.totalTrabajos === 0 && merged.failed.length === 0) {
@@ -252,6 +260,39 @@ export function PendingRepairApproval({ initialJobs, initialRates }: { initialJo
               </tbody>
             </table>
           </div>
+          {summary.byClient.length > 0 && (
+            <div className="border-t border-emerald-100">
+              <div className="px-5 py-3 bg-slate-50 text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200">
+                Detalle por cliente · {summary.byClient.length} cliente(s)
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-700">
+                  <thead className="text-slate-500 font-bold text-[11px] uppercase border-b border-slate-200">
+                    <tr>
+                      <th className="px-5 py-2">Cliente</th>
+                      <th className="px-5 py-2 text-right">Equipos pagados</th>
+                      <th className="px-5 py-2">Modelos</th>
+                      <th className="px-5 py-2 text-right">Sin pago</th>
+                      <th className="px-5 py-2 text-right">Monto</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {summary.byClient.map((row) => (
+                      <tr key={row.cliente}>
+                        <td className="px-5 py-2.5 font-semibold text-slate-800">{row.cliente}</td>
+                        <td className="px-5 py-2.5 text-right font-bold">{row.pagados}</td>
+                        <td className="px-5 py-2.5 text-slate-500">
+                          {row.modelos.map((m) => `${m.cantidad}× ${m.modelo}`).join(", ") || "—"}
+                        </td>
+                        <td className="px-5 py-2.5 text-right">{row.noPagados}</td>
+                        <td className="px-5 py-2.5 text-right font-bold text-emerald-700">{money(row.monto)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           <div className="px-5 py-3 text-[11px] text-slate-500 border-t border-slate-100">
             Trabajos: {summary.approved.map((a) => a.jobCode).join(", ") || "—"}
           </div>
@@ -265,6 +306,43 @@ export function PendingRepairApproval({ initialJobs, initialRates }: { initialJo
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {pendingByClient.length > 0 && (
+        <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+          <div className="px-5 py-3 bg-slate-50 border-b border-slate-200">
+            <h2 className="text-sm font-bold text-slate-800">Pendiente por cliente</h2>
+            <p className="text-[11px] text-slate-500">
+              {pendingByClient.length} cliente(s) · {preview.pagan} equipo(s) a pagar · {money(preview.total)}
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-700">
+              <thead className="text-slate-500 font-bold text-[11px] uppercase border-b border-slate-200">
+                <tr>
+                  <th className="px-5 py-2">Cliente</th>
+                  <th className="px-5 py-2 text-right">Equipos a pagar</th>
+                  <th className="px-5 py-2">Modelos</th>
+                  <th className="px-5 py-2 text-right">Sin pago</th>
+                  <th className="px-5 py-2 text-right">Monto</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pendingByClient.map((row) => (
+                  <tr key={row.cliente}>
+                    <td className="px-5 py-2.5 font-semibold text-slate-800">{row.cliente}</td>
+                    <td className="px-5 py-2.5 text-right font-bold">{row.pagados}</td>
+                    <td className="px-5 py-2.5 text-slate-500">
+                      {row.modelos.map((m) => `${m.cantidad}× ${m.modelo}`).join(", ") || "—"}
+                    </td>
+                    <td className="px-5 py-2.5 text-right">{row.noPagados}</td>
+                    <td className="px-5 py-2.5 text-right font-bold text-slate-800">{money(row.monto)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
