@@ -1,3 +1,8 @@
 <resources>
     <color name="mobile_icon_background">#FFFFFF</color>
+    <color name="notification_color">#4F46E5</color>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_text">#101828</color>
+    <color name="widget_muted">#667085</color>
+    <color name="widget_track">#EEF2FF</color>
 </resources>

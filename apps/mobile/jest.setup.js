@@ -17,26 +17,30 @@ jest.mock(
       },
     ),
 );
+jest.mock('expo-secure-store', () => {
+  const store = new Map();
+  return {
+    getItemAsync: jest.fn(async key => store.get(key) ?? null),
+    setItemAsync: jest.fn(async (key, value) => void store.set(key, value)),
+    deleteItemAsync: jest.fn(async key => void store.delete(key)),
+  };
+});
+jest.mock('expo-local-authentication', () => ({
+  SecurityLevel: { NONE: 0, SECRET: 1, BIOMETRIC_STRONG: 3 },
+  getEnrolledLevelAsync: jest.fn(async () => 3),
+  authenticateAsync: jest.fn(async () => ({ success: true })),
+}));
 jest.mock('./src/services/native', () => {
   const actual = jest.requireActual('./src/services/native');
   return {
     ...actual,
     core: {
-      getPreferences: jest.fn().mockResolvedValue('{}'),
-      getSession: jest.fn().mockResolvedValue(null),
-      setPreferences: jest.fn().mockResolvedValue(undefined),
-      login: jest.fn(),
-      logout: jest.fn().mockResolvedValue(undefined),
-      searchImei: jest.fn(),
-      notifications: jest.fn(),
-      workspace: jest.fn(),
       qcList: jest.fn(),
       qcDetail: jest.fn(),
       saveQcReview: jest.fn(),
       uploadQcPhoto: jest.fn(),
       newCommandId: jest.fn(),
       scan: jest.fn().mockResolvedValue(null),
-      pickPhoto: jest.fn().mockResolvedValue(null),
     },
   };
 });

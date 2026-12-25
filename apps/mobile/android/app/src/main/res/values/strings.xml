@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">SDigitalCore V2</string>
+    <string name="app_name">SDigitalCore</string>
+    <string name="widget_description">Pagos por autorizar</string>
 </resources>

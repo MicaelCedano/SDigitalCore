@@ -1,3 +1,4 @@
+import { getDevicePhotosAction } from "@/modules/qc/actions/device-photos";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
 import { can } from "@/lib/auth/helpers";
@@ -180,13 +181,15 @@ async function qcDevices(id: string) {
     orderBy: [{ model: "asc" }, { imei: "asc" }],
     take: 500,
     select: {
+      id: true,
       imei: true,
       brand: true,
       model: true,
       inspections: { where: { status: "COMPLETED" }, orderBy: { createdAt: "desc" }, take: 1, select: { result: true, grade: true } },
     },
   });
-  return devices.map((device) => {
+  const documents = await devicePhotos(devices);
+  const lines = devices.map((device) => {
     const inspection = device.inspections[0];
     const result = inspection?.result === "FUNCTIONAL" ? "Funcional" : inspection?.result === "NON_FUNCTIONAL" ? "No funcional" : "Sin resultado";
     return {
@@ -194,6 +197,26 @@ async function qcDevices(id: string) {
       subtitle: `${result}${inspection?.grade ? ` · Grado ${inspection.grade}` : ""}`,
     };
   });
+  return { lines, documents };
+}
+
+/** Fotos de evidencia del lote, con el mismo lector (y permiso) de la web. */
+async function devicePhotos(devices: { id: string; imei: string | null }[]) {
+  const withPhotos = await prisma.devicePhoto.findMany({
+    where: { deviceId: { in: devices.map((device) => device.id) } },
+    distinct: ["deviceId"],
+    select: { deviceId: true },
+    take: 12,
+  });
+  const documents: { title: string; url: string }[] = [];
+  for (const { deviceId } of withPhotos) {
+    const result = await getDevicePhotosAction(deviceId);
+    const imei = devices.find((device) => device.id === deviceId)?.imei || "Sin IMEI";
+    for (const photo of result.success ? (result.data as { url: string }[]) : []) {
+      documents.push({ title: `Foto · ${imei}`, url: photo.url });
+    }
+  }
+  return documents.slice(0, 24);
 }
 
 async function withdrawals(): Promise<Entry[]> {
@@ -400,8 +423,8 @@ async function findEntry(kind: PendingKind, id: string, user: MobileUser) {
 export async function pendingDetail(kind: PendingKind, id: string, user: MobileUser): Promise<PendingDetail> {
   const entry = await findEntry(kind, id, user);
   const version = versionOf(entry);
-  const lines = kind === "qc" ? await qcDevices(entry.id) : entry.lines;
-  return { ...entry, lines, kind, version };
+  const extra = kind === "qc" ? await qcDevices(entry.id) : null;
+  return { ...entry, ...extra, kind, version };
 }
 
 export type DecideInput = {

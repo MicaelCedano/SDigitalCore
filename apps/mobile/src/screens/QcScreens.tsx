@@ -82,7 +82,6 @@ function useQcFailure() {
 
 export function QcListScreen({ back }: { back?: () => void }) {
   const { s, c } = useUI();
-  const { mode } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const fail = useQcFailure();
   const [query, setQuery] = useState('');
@@ -111,10 +110,6 @@ export function QcListScreen({ back }: { back?: () => void }) {
     setError('');
     moreLock.current = false;
     setMoreBusy(false);
-    if (mode !== 'live') {
-      setBusy(false);
-      return;
-    }
     const timer = setTimeout(
       () => {
         void core
@@ -139,7 +134,7 @@ export function QcListScreen({ back }: { back?: () => void }) {
       clearTimeout(timer);
       generation.current = id + 1;
     };
-  }, [query, attempt, fail, mode]);
+  }, [query, attempt, fail]);
   async function more() {
     if (!data?.hasMore || moreLock.current || busy) return;
     moreLock.current = true;
@@ -265,7 +260,7 @@ export function QcDeviceScreen() {
     params: { deviceId },
   } = useRoute<RouteProp<RootRoutes, 'QcDevice'>>();
   const navigation = useNavigation<NativeStackNavigationProp<RootRoutes>>();
-  const { mode, user } = useApp();
+  const { user } = useApp();
   const { s, c } = useUI();
   const fail = useQcFailure();
   const [data, setData] = useState<QcDetail | null>(null);
@@ -315,10 +310,6 @@ export function QcDeviceScreen() {
     setData(null);
     setLoading(true);
     setError('');
-    if (mode !== 'live') {
-      setLoading(false);
-      return;
-    }
     void core
       .qcDetail(deviceId)
       .then(parseQcDetail)
@@ -337,7 +328,7 @@ export function QcDeviceScreen() {
     return () => {
       active = false;
     };
-  }, [deviceId, attempt, fail, mode]);
+  }, [deviceId, attempt, fail]);
   async function photo(camera: boolean) {
     if (photoBusy || busy || pending || photos.length >= 4) return;
     setPhotoBusy(true);
@@ -356,7 +347,7 @@ export function QcDeviceScreen() {
     }
   }
   async function send() {
-    if (mode !== 'live' || lock.current || !data || !result) return;
+    if (lock.current || !data || !result) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -439,7 +430,7 @@ export function QcDeviceScreen() {
       void send();
       return;
     }
-    if (mode !== 'live' || !data?.device.canReview || busy || photoBusy) return;
+    if (!data?.device.canReview || busy || photoBusy) return;
     if (
       !result ||
       !grade ||

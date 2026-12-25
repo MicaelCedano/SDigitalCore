@@ -49,7 +49,11 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload) {
         },
         android: {
           priority: "high",
-          notification: { channelId: "sdigitalcore" },
+          notification: {
+            channelId: "sdigitalcore",
+            // Mismo `tag` que la revisión periódica de la app: un pendiente, un aviso.
+            ...(payload.pending?.id ? { tag: `${payload.pending.kind}:${payload.pending.id}` } : {}),
+          },
         },
       });
       response.responses.forEach((result, index) => {

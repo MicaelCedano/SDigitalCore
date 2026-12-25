@@ -3,188 +3,166 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
 } from 'react';
-import { AppState as NativeAppState, useColorScheme } from 'react-native';
-import { core, parseSession, type Account } from '../services/native';
-import { parseWorkspaceCatalog } from '../services/workspace';
-import { WORKSPACE_MODULES, type WorkspaceModule } from '../../../../lib/mobile/workspace-contract';
+import { AppState, useColorScheme } from 'react-native';
+import type { WorkspaceModule } from '../../../../lib/mobile/workspace-contract';
 import {
-  EMPTY_PREFERENCES,
-  readPreferences,
-  replaceDraft,
-  type Draft,
-  type Preferences,
-} from '../data/demo';
-import { recentsFor, withRecent, withoutRecents } from '../data/recents';
+  currentSession,
+  onSessionExpired,
+  restoreSession,
+  signIn,
+  signOut,
+  type User,
+} from '../api/client';
+import { getModules } from '../api/endpoints';
+import { native } from '../native';
+import { currentPushToken, registerPush } from '../push';
+import { availableUpdate, type Release } from '../update';
 
-export type Mode = 'demo' | 'live';
-type AppState = {
+export type Theme = 'system' | 'light' | 'dark';
+
+type Value = {
   loading: boolean;
-  mode: Mode | null;
-  user: Account | null;
+  user: User | null;
   dark: boolean;
-  preferences: Preferences;
-  modules: readonly WorkspaceModule[];
-  modulesLoading: boolean;
+  theme: Theme;
+  modules: WorkspaceModule[];
   modulesError: string;
-  reloadModules: () => void;
-  enterDemo: () => void;
-  connected: (account: Account) => void;
+  version: { versionCode: number; versionName: string } | null;
+  update: Release | null;
+  instantPush: boolean | null;
+  login: (username: string, password: string) => Promise<void>;
   leave: () => Promise<void>;
-  setTheme: (theme: Preferences['theme']) => Promise<void>;
-  saveDraft: (draft: Draft) => Promise<void>;
-  resetDemo: () => Promise<void>;
-  recentSearches: string[];
-  addRecentSearch: (query: string) => Promise<void>;
-  clearRecentSearches: () => Promise<void>;
+  reloadModules: () => void;
+  setTheme: (theme: Theme) => void;
+  checkUpdate: () => Promise<Release | null>;
 };
-const Context = createContext<AppState | null>(null);
+
+const Context = createContext<Value | null>(null);
+
+/** El widget y la revisión periódica usan un token de solo lectura. */
+const syncWidget = () =>
+  void native
+    .setWidgetToken(currentSession()?.widgetToken ?? '')
+    .catch(() => undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState<Mode | null>(null);
-  const [user, setUser] = useState<Account | null>(null);
-  const [catalog, setCatalog] = useState<readonly WorkspaceModule[]>([]);
-  const [modulesLoading, setModulesLoading] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [theme, setThemeState] = useState<Theme>('system');
+  const [modules, setModules] = useState<WorkspaceModule[]>([]);
   const [modulesError, setModulesError] = useState('');
-  const [catalogAttempt, setCatalogAttempt] = useState(0);
-  const reloadModules = useCallback(() => setCatalogAttempt(value => value + 1), []);
-  useEffect(() => {
-    if (mode !== 'live') return;
-    const subscription = NativeAppState.addEventListener('change', state => { if (state === 'active') reloadModules(); });
-    return () => subscription.remove();
-  }, [mode, reloadModules]);
-  useEffect(() => {
-    let active = true;
-    setCatalog([]);
-    setModulesError('');
-    if (mode !== 'live') { setModulesLoading(false); return; }
-    setModulesLoading(true);
-    void core.workspace('', '', 1).then(parseWorkspaceCatalog)
-      .then(value => { if (active) setCatalog(value.modules); })
-      .catch(() => { if (active) setModulesError('No se pudieron cargar tus módulos. Revisa tu conexión.'); })
-      .finally(() => { if (active) setModulesLoading(false); });
-    return () => { active = false; };
-  }, [mode, user?.id, catalogAttempt]);
-  const [preferences, setPreferences] =
-    useState<Preferences>(EMPTY_PREFERENCES);
-  const preferencesRef = useRef(preferences);
+  const [attempt, setAttempt] = useState(0);
+  const [version, setVersion] = useState<Value['version']>(null);
+  const [update, setUpdate] = useState<Release | null>(null);
+  const [instantPush, setInstantPush] = useState<boolean | null>(null);
   const system = useColorScheme();
+
   useEffect(() => {
-    let disposed = false;
+    onSessionExpired(() => {
+      setUser(null);
+      syncWidget();
+    });
     void Promise.all([
-      core
-        .getPreferences()
-        .then(readPreferences)
-        .catch(() => EMPTY_PREFERENCES),
-      core
-        .getSession()
-        .then(raw => (raw ? parseSession(raw) : null))
-        .catch(() => null),
-    ]).then(([prefs, session]) => {
-      if (disposed) return;
-      preferencesRef.current = prefs;
-      setPreferences(prefs);
-      if (session) {
-        setUser(session.user);
-        setMode('live');
-      }
+      restoreSession(),
+      native.getTheme().catch(() => 'system'),
+      native.appVersion().catch(() => null),
+    ]).then(([session, savedTheme, info]) => {
+      setUser(session?.user ?? null);
+      setThemeState((savedTheme || 'system') as Theme);
+      setVersion(info);
       setLoading(false);
     });
-    return () => {
-      disposed = true;
-    };
   }, []);
-  const persist = useCallback(async (next: Preferences) => {
-    await core.setPreferences(JSON.stringify(next));
-    preferencesRef.current = next;
-    setPreferences(next);
-  }, []);
-  const saveDraft = useCallback(
-    (draft: Draft) =>
-      persist({
-        ...preferencesRef.current,
-        drafts: replaceDraft(preferencesRef.current.drafts, draft),
-      }),
-    [persist],
-  );
-  const setTheme = useCallback(
-    (theme: Preferences['theme']) =>
-      persist({ ...preferencesRef.current, theme }),
-    [persist],
-  );
-  const resetDemo = useCallback(
-    () => persist({ ...preferencesRef.current, drafts: [] }),
-    [persist],
-  );
-  const addRecentSearch = useCallback(
-    (query: string) => {
-      const recents = withRecent(
-        preferencesRef.current.recents,
-        mode,
-        user?.id,
-        query,
-      );
-      if (recents === preferencesRef.current.recents) return Promise.resolve();
-      return persist({ ...preferencesRef.current, recents });
-    },
-    [mode, user?.id, persist],
-  );
-  const clearRecentSearches = useCallback(
-    () =>
-      persist({
-        ...preferencesRef.current,
-        recents: withoutRecents(preferencesRef.current.recents, mode),
-      }),
-    [mode, persist],
-  );
-  const leave = useCallback(async () => {
-    if (mode === 'live') {
-      // Las búsquedas de la cuenta real no deben sobrevivir al cierre de sesión.
-      await persist({
-        ...preferencesRef.current,
-        recents: withoutRecents(preferencesRef.current.recents, 'live'),
-      }).catch(() => undefined);
-      await core.logout();
+
+  const checkUpdate = useCallback(async () => {
+    const found = version
+      ? await availableUpdate(version.versionCode).catch(() => null)
+      : null;
+    setUpdate(found);
+    return found;
+  }, [version]);
+
+  useEffect(() => {
+    void checkUpdate();
+  }, [checkUpdate]);
+
+  const reloadModules = useCallback(() => setAttempt(value => value + 1), []);
+
+  useEffect(() => {
+    if (!user) {
+      setModules([]);
+      return;
     }
+    let active = true;
+    setModulesError('');
+    void getModules()
+      .then(value => active && setModules(value))
+      .catch(
+        () =>
+          active &&
+          setModulesError(
+            'No se pudieron cargar tus módulos. Revisa tu conexión.',
+          ),
+      );
+    return () => {
+      active = false;
+    };
+  }, [user, attempt]);
+
+  useEffect(() => {
+    if (!user?.id || !version) return;
+    syncWidget();
+    void registerPush(version.versionName)
+      .then(setInstantPush)
+      .catch(() => setInstantPush(false));
+  }, [user?.id, version]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      void native.refreshWidget().catch(() => undefined);
+      void checkUpdate();
+      reloadModules();
+    });
+    return () => subscription.remove();
+  }, [checkUpdate, reloadModules]);
+
+  const login = useCallback(async (username: string, password: string) => {
+    const session = await signIn(username, password, 'Android');
+    setUser(session.user);
+  }, []);
+
+  const leave = useCallback(async () => {
+    await signOut(currentPushToken());
+    syncWidget();
     setUser(null);
-    setMode(null);
-  }, [mode, persist]);
-  const dark =
-    preferences.theme === 'system'
-      ? system === 'dark'
-      : preferences.theme === 'dark';
+  }, []);
+
+  const setTheme = useCallback((next: Theme) => {
+    setThemeState(next);
+    void native.setTheme(next).catch(() => undefined);
+  }, []);
+
   return (
     <Context.Provider
       value={{
         loading,
-        mode,
         user,
-        preferences,
-        modules: mode === 'demo' ? WORKSPACE_MODULES : catalog,
-        modulesLoading,
+        theme,
+        dark: theme === 'system' ? system === 'dark' : theme === 'dark',
+        modules,
         modulesError,
-        reloadModules,
-        dark,
-        setTheme,
-        saveDraft,
-        resetDemo,
-        recentSearches: recentsFor(preferences.recents, mode, user?.id),
-        addRecentSearch,
-        clearRecentSearches,
+        version,
+        update,
+        instantPush,
+        login,
         leave,
-        enterDemo: () => {
-          setUser({ id: 'demo', name: 'Equipo SDigital', email: '' });
-          setMode('demo');
-        },
-        connected: account => {
-          setUser(account);
-          setMode('live');
-        },
-      }}
-    >
+        reloadModules,
+        setTheme,
+        checkUpdate,
+      }}>
       {children}
     </Context.Provider>
   );

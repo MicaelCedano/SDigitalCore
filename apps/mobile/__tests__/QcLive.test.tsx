@@ -10,7 +10,6 @@ import type { QcDetail, QcCommand } from '../../../lib/mobile/qc-contract';
 const mockLeave = jest.fn();
 const mockReload = jest.fn();
 const mockApp = {
-  mode: 'live',
   user: { id: 'qc-test', name: 'Revisor de prueba' },
   dark: false,
   leave: mockLeave,
@@ -73,7 +72,6 @@ async function render() {
 }
 beforeEach(() => {
   jest.clearAllMocks();
-  mockApp.mode = 'live';
   jest.mocked(core.qcDetail).mockResolvedValue(JSON.stringify(fixture));
   jest.mocked(core.saveQcReview).mockResolvedValue('{"success":true}');
   jest
@@ -82,15 +80,6 @@ beforeEach(() => {
   jest
     .mocked(core.newCommandId)
     .mockResolvedValue('569076c2-dae2-4adc-908b-c339abdb8caf');
-});
-
-test('a real QC route cannot make production requests in demo mode', async () => {
-  mockApp.mode = 'demo';
-  const view = await render();
-  expect(core.qcDetail).not.toHaveBeenCalled();
-  expect(core.saveQcReview).not.toHaveBeenCalled();
-  expect(view.root.findAllByType(TextInput)).toHaveLength(0);
-  await act(async () => view.unmount());
 });
 
 test('real review is confirmed explicitly and preserves the original reviewer and observation in history', async () => {

@@ -1,0 +1,225 @@
+import React, { useCallback, useState } from 'react';
+import {
+  Alert,
+  Image,
+  Linking,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import * as LocalAuthentication from 'expo-local-authentication';
+import { Button, Card, Skeleton, useUI } from '../design-system/ui';
+import { Chip, ErrorBox, useLoad } from '../components/common';
+import { decide, getPendingDetail } from '../api/endpoints';
+import { money } from '../format';
+import { native } from '../native';
+import { errorText } from '../services/native';
+import {
+  MONEY_KINDS,
+  PENDING_LABELS,
+  type PendingAction,
+  type PendingKind,
+} from '../../../../lib/movil/contract';
+
+/** Aprobar pagos exige huella (o el bloqueo del teléfono). */
+export async function confirmIdentity(): Promise<string | null> {
+  const level = await LocalAuthentication.getEnrolledLevelAsync();
+  if (level === LocalAuthentication.SecurityLevel.NONE)
+    return 'Activa la huella o un bloqueo de pantalla en el teléfono para aprobar pagos.';
+  const result = await LocalAuthentication.authenticateAsync({
+    promptMessage: 'Confirma que eres tú',
+    cancelLabel: 'Cancelar',
+  });
+  return result.success ? null : 'No se confirmó tu identidad. No se hizo nada.';
+}
+
+export function PendingDetail({
+  kind,
+  id,
+  done,
+}: {
+  kind: PendingKind;
+  id: string;
+  done: () => void;
+}) {
+  const { s, c } = useUI();
+  const load = useCallback(() => getPendingDetail(kind, id), [kind, id]);
+  const { data, busy, error, reload } = useLoad(load);
+  const [observation, setObservation] = useState('');
+  const [role, setRole] = useState('');
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState('');
+
+  async function run(action: PendingAction) {
+    if (!data) return;
+    setSending(true);
+    setFailure('');
+    try {
+      if (action.decision === 'approve' && MONEY_KINDS.includes(kind)) {
+        const problem = await confirmIdentity();
+        if (problem) {
+          setFailure(problem);
+          return;
+        }
+      }
+      await decide(kind, id, {
+        decision: action.decision,
+        version: data.version,
+        observation: observation.trim() || undefined,
+        roleCode: role || undefined,
+      });
+      void native.refreshWidget().catch(() => undefined);
+      Alert.alert('Listo', action.success);
+      done();
+    } catch (err) {
+      setFailure(errorText(err));
+      void reload();
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function confirm(action: PendingAction) {
+    if (!data) return;
+    if (action.decision === 'approve' && data.roles && !role) {
+      setFailure('Elige el rol antes de aprobar.');
+      return;
+    }
+    Alert.alert(
+      action.label,
+      [data.code, data.title, data.amount !== null ? money(data.amount) : '']
+        .filter(Boolean)
+        .join('\n'),
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: action.label,
+          style: action.decision === 'reject' ? 'destructive' : 'default',
+          onPress: () => void run(action),
+        },
+      ],
+    );
+  }
+
+  return (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={s.content}
+      refreshControl={
+        <RefreshControl refreshing={busy} onRefresh={() => void reload()} />
+      }>
+      <ErrorBox message={error} retry={() => void reload()} />
+      {!data && busy ? <Skeleton /> : null}
+      {data && !error ? (
+        <>
+          <View style={{ gap: 4 }}>
+            <Text style={s.label}>{PENDING_LABELS[kind]}</Text>
+            <Text accessibilityRole="header" style={s.title}>
+              {data.code}
+            </Text>
+            <Text style={s.subtitle}>{data.subtitle}</Text>
+            {data.amount !== null ? (
+              <Text style={[s.title, { color: c.primary }]}>
+                {money(data.amount)}
+              </Text>
+            ) : null}
+          </View>
+          <Card>
+            {data.fields.map(item => (
+              <View key={item.label} style={{ gap: 2 }}>
+                <Text style={s.label}>{item.label}</Text>
+                <Text selectable style={s.body}>
+                  {item.value}
+                </Text>
+              </View>
+            ))}
+          </Card>
+          {data.documents.length ? (
+            <Card>
+              <Text style={s.heading}>Fotos y documentos</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                {data.documents.map(document => (
+                  <Pressable
+                    key={document.url}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={document.title}
+                    onPress={() => void Linking.openURL(document.url)}>
+                    <Image
+                      source={{ uri: document.url }}
+                      style={{ width: 96, height: 96, borderRadius: 12 }}
+                    />
+                  </Pressable>
+                ))}
+              </View>
+            </Card>
+          ) : null}
+          {data.lines.length ? (
+            <Card>
+              <Text style={s.heading}>
+                {data.linesTitle} ({data.lines.length})
+              </Text>
+              {data.lines.map((line, index) => (
+                <View key={index}>
+                  <Text selectable style={s.body}>
+                    {line.title}
+                  </Text>
+                  {line.subtitle ? (
+                    <Text style={s.small}>{line.subtitle}</Text>
+                  ) : null}
+                </View>
+              ))}
+            </Card>
+          ) : null}
+          {data.roles ? (
+            <Card>
+              <Text style={s.heading}>Rol para la cuenta</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {data.roles.map(option => (
+                  <Chip
+                    key={option.code}
+                    label={option.name}
+                    active={role === option.code}
+                    onPress={() => setRole(option.code)}
+                  />
+                ))}
+              </View>
+              <Text style={s.small}>
+                {data.roles
+                  .find(option => option.code === role)
+                  ?.modules.join(', ')}
+              </Text>
+            </Card>
+          ) : null}
+          {data.actions.length ? (
+            <>
+              <TextInput
+                accessibilityLabel="Observación"
+                placeholder="Observación (opcional)"
+                placeholderTextColor={c.muted}
+                value={observation}
+                onChangeText={setObservation}
+                maxLength={1000}
+                multiline
+                style={s.input}
+              />
+              <ErrorBox message={failure} />
+              {data.actions.map(action => (
+                <Button
+                  key={action.decision}
+                  label={action.label}
+                  secondary={action.decision === 'reject'}
+                  danger={action.decision === 'reject'}
+                  disabled={sending}
+                  onPress={() => confirm(action)}
+                />
+              ))}
+            </>
+          ) : null}
+        </>
+      ) : null}
+    </ScrollView>
+  );
+}

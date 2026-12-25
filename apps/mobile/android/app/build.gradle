@@ -52,6 +52,11 @@ react {
 
     /* Autolinking */
     autolinkLibrariesWithApp()
+    //
+    // Added by install-expo-modules
+    entryFile = file(["node", "-e", "require('expo/scripts/resolveAppEntry')", rootDir.getAbsoluteFile().getParentFile().getAbsolutePath(), "android", "absolute"].execute(null, rootDir).text.trim())
+    cliFile = new File(["node", "--print", "require.resolve('@expo/cli')"].execute(null, rootDir).text.trim())
+    bundleCommand = "export:embed"
 }
 
 /**
@@ -82,8 +87,9 @@ android {
         applicationId "com.sdigitalcore.mobilev2"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 8
-        versionName "2.0.0-preview.8"
+        // El workflow pasa un número que siempre sube.
+        versionCode((findProperty("versionCode") ?: "8").toString().toInteger())
+        versionName((findProperty("versionName") ?: "2.1.0-local").toString())
         externalNativeBuild {
             cmake {
                 // Keep object paths short enough for Ninja on Windows/OneDrive.
@@ -98,6 +104,15 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Llave fija de publicación: solo existe como secreto en GitHub.
+        if (System.getenv("ANDROID_KEYSTORE_FILE")) {
+            release {
+                storeFile file(System.getenv("ANDROID_KEYSTORE_FILE"))
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
     }
     externalNativeBuild {
         cmake {
@@ -111,7 +126,7 @@ android {
         release {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig System.getenv("ANDROID_KEYSTORE_FILE") ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
@@ -119,6 +134,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
@@ -128,4 +144,9 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+}
+
+// Los avisos al instante necesitan este archivo; sin él la app compila igual.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
 }

@@ -1,22 +1,23 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import type { ImeiResult } from '../services/native';
-import type { WorkspaceEntry, WorkspaceKey } from '../../../../lib/mobile/workspace-contract';
+import type { PendingKind } from '../../../../lib/movil/contract';
+import type {
+  WorkspaceEntry,
+  WorkspaceKey,
+} from '../../../../lib/mobile/workspace-contract';
+
 export type TabRoutes = {
   Inicio: undefined;
-  Trabajo: undefined;
+  Pendientes: { kind?: PendingKind; id?: string } | undefined;
   Buscar: { query?: string } | undefined;
-  Wallet: undefined;
-  Más: undefined;
+  Consultar: undefined;
 };
 export type RootRoutes = {
-  Welcome: undefined;
   Login: undefined;
   Tabs: NavigatorScreenParams<TabRoutes> | undefined;
-  Review: { taskId: string };
+  Pending: { kind: PendingKind; id: string };
+  Module: { module: WorkspaceKey };
+  Entry: { module: WorkspaceKey; item: WorkspaceEntry };
+  QcList: undefined;
   QcDevice: { deviceId: string };
-  Detail: { item: ImeiResult };
-  Module: { name: string; path: string };
-  WorkspaceDetail: { module: WorkspaceKey; item: WorkspaceEntry };
-  Warehouse: { initialTab?: 'count' | 'receipt' | 'transfer' | 'stock' } | undefined;
-  Notifications: undefined;
+  Account: undefined;
 };

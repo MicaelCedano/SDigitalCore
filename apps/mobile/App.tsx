@@ -1,96 +1,142 @@
-/**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
- * @format
- */
-
-import React from 'react';
-import { ActivityIndicator, StatusBar, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import React, { useCallback, useEffect } from 'react';
 import {
-  NavigationContainer,
+  ActivityIndicator,
+  AppState as NativeAppState,
+  StatusBar,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import {
   DarkTheme,
   DefaultTheme,
+  NavigationContainer,
+  createNavigationContainerRef,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import {
-  BriefcaseBusiness,
-  Grid2X2,
-  House,
-  Search,
-  Wallet,
-} from 'lucide-react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ClipboardCheck, Grid2x2, House, Search } from 'lucide-react-native';
+import { FONT, useUI } from './src/design-system/ui';
 import { AppProvider, useApp } from './src/state/AppContext';
-import { useUI } from './src/design-system/ui';
-import { WelcomeScreen, LoginScreen } from './src/screens/AccessScreens';
-import { HomeScreen, WorkScreen } from './src/screens/HomeScreens';
-import { SearchScreen, DetailScreen } from './src/screens/SearchScreens';
-import { ReviewScreen } from './src/screens/ReviewScreen';
-import { QcDeviceScreen } from './src/screens/QcScreens';
-import {
-  MoreScreen,
-  NotificationsScreen,
-} from './src/screens/MoreScreens';
-import { WorkspaceList, WorkspaceModuleScreen, WorkspaceDetailScreen } from './src/screens/WorkspaceScreens';
-import { WarehouseOperationalScreen } from './src/screens/WarehouseScreens';
 import type { RootRoutes, TabRoutes } from './src/navigation/types';
+import { LoginScreen } from './src/screens/LoginScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import {
+  PendingDetailScreen,
+  PendingScreen,
+} from './src/screens/PendingScreens';
+import { SearchScreen } from './src/screens/SearchScreen';
+import {
+  ConsultScreen,
+  EntryScreen,
+  ModuleScreen,
+} from './src/screens/ConsultScreens';
+import { QcDeviceScreen, QcListScreen } from './src/screens/QcScreens';
+import { AccountScreen } from './src/screens/AccountScreen';
+import { listenPush, type Target } from './src/push';
+import { native } from './src/native';
+import { PENDING_KINDS, type PendingKind } from '../../lib/movil/contract';
 
 const Stack = createNativeStackNavigator<RootRoutes>();
 const Tabs = createBottomTabNavigator<TabRoutes>();
-const icons = {
-  Inicio: House,
-  Trabajo: BriefcaseBusiness,
-  Buscar: Search,
-  Wallet,
-  Más: Grid2X2,
-};
+const navigationRef = createNavigationContainerRef<RootRoutes>();
 
-function WalletScreen() { return <WorkspaceList moduleKey="wallet" />; }
+const ICONS = {
+  Inicio: House,
+  Pendientes: ClipboardCheck,
+  Buscar: Search,
+  Consultar: Grid2x2,
+};
 
 function MainTabs() {
   const { c } = useUI();
+  const wide = useWindowDimensions().width >= 720;
   return (
     <Tabs.Navigator
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: c.primary,
-        tabBarInactiveTintColor: c.muted,
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.border },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
-        tabBarHideOnKeyboard: true,
-        tabBarIcon: ({ color, size }) => {
-          const Icon = icons[route.name];
-          return <Icon color={color} size={size - 1} />;
-        },
-      })}
-    >
+      screenOptions={({ route }) => {
+        const Icon = ICONS[route.name];
+        return {
+          headerShown: false,
+          tabBarPosition: wide ? 'left' : 'bottom',
+          tabBarActiveTintColor: c.primary,
+          tabBarInactiveTintColor: c.muted,
+          tabBarStyle: {
+            backgroundColor: c.surface,
+            borderColor: c.border,
+          },
+          tabBarLabelStyle: { fontFamily: FONT, fontWeight: '600' },
+          tabBarIcon: ({ color, size }) => <Icon color={color} size={size} />,
+        };
+      }}>
       <Tabs.Screen name="Inicio" component={HomeScreen} />
-      <Tabs.Screen name="Trabajo" component={WorkScreen} />
-      <Tabs.Screen name="Buscar" component={SearchScreen} />
-      <Tabs.Screen name="Wallet" component={WalletScreen} />
-      <Tabs.Screen name="Más" component={MoreScreen} />
+      <Tabs.Screen name="Pendientes" component={PendingScreen} />
+      <Tabs.Screen
+        name="Buscar"
+        component={SearchScreen}
+        options={{ title: 'Buscar IMEI' }}
+      />
+      <Tabs.Screen name="Consultar" component={ConsultScreen} />
     </Tabs.Navigator>
   );
 }
 
-function Navigation() {
-  const { mode, user, loading, dark } = useApp();
-  const { c, s } = useUI();
-  const base = dark ? DarkTheme : DefaultTheme;
+function QcList({ navigation }: { navigation: { goBack: () => void } }) {
+  return <QcListScreen back={() => navigation.goBack()} />;
+}
+
+/** Al tocar un aviso se abre directamente ese pendiente. */
+function openTarget(target: Target) {
+  const kind = PENDING_KINDS.find(value => value === target.kind) as
+    | PendingKind
+    | undefined;
+  if (kind && navigationRef.isReady())
+    navigationRef.navigate('Pending', { kind, id: target.id });
+}
+
+function Root() {
+  const { c } = useUI();
+  const { loading, user, dark, version } = useApp();
+
+  const consume = useCallback(() => {
+    if (!user) return;
+    void native
+      .consumeTarget()
+      .then(target => target && openTarget(target))
+      .catch(() => undefined);
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !version) return;
+    const stop = listenPush(version.versionName, openTarget);
+    const subscription = NativeAppState.addEventListener('change', state => {
+      if (state === 'active') consume();
+    });
+    return () => {
+      stop();
+      subscription.remove();
+    };
+  }, [user, version, consume]);
+
   if (loading)
     return (
       <View
-        style={[s.screen, { justifyContent: 'center', alignItems: 'center' }]}
-      >
-        <ActivityIndicator size="large" color={c.primary} />
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: c.background,
+        }}>
+        <ActivityIndicator accessibilityLabel="Cargando" color={c.primary} />
       </View>
     );
+
+  const base = dark ? DarkTheme : DefaultTheme;
   return (
     <>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
       <NavigationContainer
+        ref={navigationRef}
+        onReady={consume}
         theme={{
           ...base,
           colors: {
@@ -101,31 +147,24 @@ function Navigation() {
             text: c.text,
             border: c.border,
           },
-        }}
-      >
-        <Stack.Navigator
-          key={`${mode ?? 'welcome'}-${user?.id ?? ''}`}
-          screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
-        >
-          {mode ? (
+        }}>
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          {user ? (
             <>
               <Stack.Screen name="Tabs" component={MainTabs} />
-              <Stack.Screen name="Review" component={ReviewScreen} />
-              <Stack.Screen name="QcDevice" component={QcDeviceScreen} />
-              <Stack.Screen name="Detail" component={DetailScreen} />
-              <Stack.Screen name="Module" component={WorkspaceModuleScreen} />
-              <Stack.Screen name="WorkspaceDetail" component={WorkspaceDetailScreen} />
-              <Stack.Screen name="Warehouse" component={WarehouseOperationalScreen} />
               <Stack.Screen
-                name="Notifications"
-                component={NotificationsScreen}
+                name="Pending"
+                component={PendingDetailScreen}
+                options={{ headerShown: true, title: 'Detalle' }}
               />
+              <Stack.Screen name="Module" component={ModuleScreen} />
+              <Stack.Screen name="Entry" component={EntryScreen} />
+              <Stack.Screen name="QcList" component={QcList} />
+              <Stack.Screen name="QcDevice" component={QcDeviceScreen} />
+              <Stack.Screen name="Account" component={AccountScreen} />
             </>
           ) : (
-            <>
-              <Stack.Screen name="Welcome" component={WelcomeScreen} />
-              <Stack.Screen name="Login" component={LoginScreen} />
-            </>
+            <Stack.Screen name="Login" component={LoginScreen} />
           )}
         </Stack.Navigator>
       </NavigationContainer>
@@ -137,7 +176,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <Navigation />
+        <Root />
       </AppProvider>
     </SafeAreaProvider>
   );
