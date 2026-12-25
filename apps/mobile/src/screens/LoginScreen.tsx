@@ -52,10 +52,16 @@ export function LoginScreen() {
             <Text accessibilityRole="header" style={s.title}>
               SDigitalCore
             </Text>
-            <Text style={s.subtitle}>Entra con tu usuario de la web</Text>
+            <Text style={[s.label, { color: c.primary }]}>
+              Enterprise Suite
+            </Text>
           </View>
           <Card>
-            <Text style={s.label}>Usuario o correo</Text>
+            <Text style={s.title}>Bienvenido</Text>
+            <Text style={s.subtitle}>
+              Ingresa tus credenciales para acceder a la plataforma.
+            </Text>
+            <Text style={s.label}>Usuario o correo electrónico</Text>
             <TextInput
               accessibilityLabel="Usuario"
               value={username}

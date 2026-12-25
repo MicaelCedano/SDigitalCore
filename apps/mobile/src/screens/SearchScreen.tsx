@@ -126,7 +126,9 @@ export function SearchScreen() {
               IMEI {item.imei}
             </Text>
             <Text style={s.small}>{item.detail}</Text>
-            <QcReviewDetails review={item.qcReview} />
+            {item.qcReview !== undefined ? (
+              <QcReviewDetails review={item.qcReview} />
+            ) : null}
           </Card>
         )}
         ListFooterComponent={

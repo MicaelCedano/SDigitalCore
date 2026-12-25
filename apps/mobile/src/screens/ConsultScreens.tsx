@@ -31,6 +31,7 @@ import { ErrorBox } from '../components/common';
 import { getModulePage } from '../api/endpoints';
 import { dateText } from '../format';
 import { errorText } from '../services/native';
+import { statusLabel } from '../services/status';
 import { useApp } from '../state/AppContext';
 import type { RootRoutes } from '../navigation/types';
 import {
@@ -182,7 +183,7 @@ export function ModuleScreen() {
             onPress={() => navigation.navigate('Entry', { module, item })}
             style={[s.card, { gap: 4 }]}>
             <View style={s.between}>
-              <Text style={[s.label, { color: c.primary }]}>{item.status}</Text>
+              <Text style={[s.label, { color: c.primary }]}>{statusLabel(item.status)}</Text>
               <Text style={s.small}>{dateText(item.date)}</Text>
             </View>
             <Text style={s.heading}>{item.title}</Text>
@@ -227,7 +228,7 @@ export function EntryScreen() {
       subtitle={item.code || item.subtitle}
       back={() => navigation.goBack()}>
       <View style={s.pill}>
-        <Text style={[s.label, { color: c.primary }]}>{item.status}</Text>
+        <Text style={[s.label, { color: c.primary }]}>{statusLabel(item.status)}</Text>
       </View>
       <Card>
         {item.fields.map((value, index) => (

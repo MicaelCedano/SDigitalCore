@@ -58,6 +58,10 @@ function MainTabs() {
         return {
           headerShown: false,
           tabBarPosition: wide ? 'left' : 'bottom',
+          // En pantallas anchas, riel lateral estrecho con el texto bajo el icono.
+          tabBarVariant: wide ? 'material' : 'uikit',
+          tabBarLabelPosition: 'below-icon',
+          tabBarActiveBackgroundColor: wide ? c.soft : undefined,
           tabBarActiveTintColor: c.primary,
           tabBarInactiveTintColor: c.muted,
           tabBarStyle: {
