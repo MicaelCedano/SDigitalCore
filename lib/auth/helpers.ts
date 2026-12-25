@@ -1,3 +1,4 @@
+import { requestActor } from "@/lib/auth/actor-context";
 import { auth } from "@/lib/auth/config";
 import { loadAvatarPresence } from "@/lib/auth/avatar-presence";
 import { avatarVersion } from "@/lib/auth/avatar-url";
@@ -9,6 +10,8 @@ import { redirect } from "next/navigation";
  * Obtiene la sesión actual. Retorna null si no hay sesión.
  */
 export const getCurrentUser = cache(async () => {
+  const actor = requestActor.getStore();
+  if (actor) return actor;
   const session = await auth();
   return session?.user ?? null;
 });

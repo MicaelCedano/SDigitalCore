@@ -7,6 +7,7 @@ import { publicAvatarSrc } from "@/lib/auth/avatar-url";
 import { prisma } from "@/lib/db/prisma";
 import { logAudit } from "@/lib/audit";
 import { revalidatePath } from "next/cache";
+import { sendPushToRole } from "@/lib/mobile/push";
 import crypto from "node:crypto";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -97,6 +98,13 @@ export async function requestWithdrawalAction(input: unknown): Promise<Result<{
     });
 
     revalidatePath("/wallet");
+    await sendPushToRole("ADMIN", {
+      title: "Retiro por pagar",
+      body: "Hay un retiro de wallet pendiente.",
+      route: "/wallet",
+      type: "withdrawal.requested",
+      pending: { kind: "retiro" },
+    });
     return ok({ amount: adjustedAmount, requestedAmount: amount, adjusted: adjustedAmount !== amount, baucherCode, secureToken, newBalance: result.newBalance });
   } catch (error) {
     if (error instanceof Error) return { success: false, error: error.message };

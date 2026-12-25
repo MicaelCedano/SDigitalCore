@@ -9,7 +9,7 @@ import { sendPushToRole, sendPushToUsers } from "@/lib/mobile/push";
 import { santoDomingoDateString } from "@/modules/garantias/lib/document-number";
 import { revalidatePath } from "next/cache";
 
-const UNLOCK_RATE = 25; // RD$ fijo por desbloqueo (fórmula SDigitalSystem)
+import { UNLOCK_RATE } from "@/modules/desbloqueos/lib/rate";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -148,9 +148,10 @@ export async function createUnlockRequestAction(input: unknown): Promise<Result<
     });
     await sendPushToRole("ADMIN", {
       title: `Solicitud ${requestCode} pendiente`,
-      body: `${imeis.length} equipo(s) enviados a desbloqueo por ${user?.name || user?.username || "un técnico"}.`,
+      body: `${imeis.length} equipo(s) enviados a desbloqueo.`,
       route: "/desbloqueos",
       type: "unlock_request.created",
+      pending: { kind: "desbloqueo", id: request.id },
     });
 
     revalidatePath("/desbloqueos");

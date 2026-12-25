@@ -231,7 +231,7 @@ export async function createWarrantyCases(input: unknown): Promise<Result<{ case
     });
     await sendPushToRole("ADMIN", {
       title: `Nueva garantía ${result.caseCodes[0]}`,
-      body: `${result.caseCodes.length} caso(s) recibido(s) de ${normalizeName(parsed.data.clientName)}.`,
+      body: `${result.caseCodes.length} caso(s) recibido(s).`,
       route: `/garantias/${result.caseCodes[0]}`,
       type: "warranty.created",
     });

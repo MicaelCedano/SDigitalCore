@@ -2,12 +2,15 @@ import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
 import { getFirebaseMessaging } from "@/lib/mobile/firebase-admin";
+import type { PendingKind } from "@/lib/movil/contract";
 
 type PushPayload = {
   title: string;
   body: string;
   route?: string;
   type?: string;
+  /** Pendiente que la app abre al tocar el aviso (ver lib/movil/contract). */
+  pending?: { kind: PendingKind; id?: string };
 };
 
 const INVALID_TOKEN_CODES = new Set([
@@ -41,10 +44,13 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload) {
         data: {
           type: payload.type ?? "system",
           route: payload.route ?? "/dashboard",
+          ...(payload.pending ? { pendingKind: payload.pending.kind } : {}),
+          ...(payload.pending?.id ? { pendingId: payload.pending.id } : {}),
         },
-      android: {
-        notification: { channelId: "sdigitalcore" },
-      },
+        android: {
+          priority: "high",
+          notification: { channelId: "sdigitalcore" },
+        },
       });
       response.responses.forEach((result, index) => {
         if (result.error?.code && INVALID_TOKEN_CODES.has(result.error.code)) invalidDeviceIds.push(batch[index].id);

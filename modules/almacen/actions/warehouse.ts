@@ -356,9 +356,10 @@ export async function createWarehouseRequestAction(input: WarehouseRequestInput)
     await logAudit({ userId: user.id, action: "warehouse_request.create", module: "almacen", entityType: "warehouse_request", entityId: created.id, afterData: { requestCode: created.requestCode, status: created.status } });
     await sendPushToRole("ADMIN", {
       title: `Solicitud ${created.requestCode} pendiente`,
-      body: `${created.requestedBy} solicita una ${created.type === "ENTRY" ? "entrada" : "salida"} para ${created.branch}.`,
+      body: `Hay una solicitud de ${created.type === "ENTRY" ? "entrada" : "salida"} por revisar.`,
       route: "/almacen/transferencias",
       type: "warehouse_request.created",
+      pending: { kind: "almacen", id: created.id },
     });
 
     revalidatePath("/almacen/transferencias");

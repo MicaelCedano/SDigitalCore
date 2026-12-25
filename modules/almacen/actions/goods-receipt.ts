@@ -257,7 +257,7 @@ export async function saveGoodsReceiptAction(input: GoodsReceiptInput) {
         if (existing.status === "DRAFT" && updated.status === "COMPLETED") {
           await sendPushToRole("ADMIN", {
             title: `Recibo ${updated.receiptNumber} completado`,
-            body: `${updated.supplierName} · ${updated.items.length} línea(s) recibida(s).`,
+            body: `${updated.items.length} línea(s) recibida(s).`,
             route: "/almacen/recibos",
             type: "goods_receipt.completed",
           });
@@ -291,7 +291,7 @@ export async function saveGoodsReceiptAction(input: GoodsReceiptInput) {
     if (created.status === "COMPLETED") {
       await sendPushToRole("ADMIN", {
         title: `Recibo ${created.receiptNumber} completado`,
-        body: `${created.supplierName} · ${created.items.length} línea(s) recibida(s).`,
+        body: `${created.items.length} línea(s) recibida(s).`,
         route: "/almacen/recibos",
         type: "goods_receipt.completed",
       });

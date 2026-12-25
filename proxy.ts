@@ -22,6 +22,8 @@ export default auth((req) => {
   const isPublicRoute =
     isChatGptApiRoute ||
     isMcpRoute ||
+    // La app móvil autentica cada solicitud con su token Bearer.
+    nextUrl.pathname.startsWith("/api/movil/") ||
     nextUrl.pathname.startsWith("/login") ||
     nextUrl.pathname.startsWith("/descargas") ||
     nextUrl.pathname.startsWith("/solicitar-acceso") ||

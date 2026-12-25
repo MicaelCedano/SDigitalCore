@@ -746,9 +746,10 @@ export async function submitRevisionBatchAction(input: { id: string }): Promise<
     });
     await sendPushToRole("ADMIN", {
       title: `Porción ${portionId} lista`,
-      body: `${reviewerName} terminó ${assignedDevices.length} equipo(s) y espera su pago.`,
+      body: `${assignedDevices.length} equipo(s) terminados esperan aprobación.`,
       route: `/qc/pagos`,
       type: "qc_batch.assignment_submitted",
+      pending: { kind: "qc", id: `${batch.id}~${actor.id}~${portionId}` },
     });
 
     revalidatePath("/qc/lotes");
