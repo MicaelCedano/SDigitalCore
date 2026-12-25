@@ -29,8 +29,6 @@ jobs:
         working-directory: apps/mobile
     env:
       PUBLICAR: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-      VERSION_CODE: ${{ github.run_number + 100 }}
-      VERSION_NAME: 2.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,6 +41,11 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Número de versión
+        run: |
+          # Siempre sube; 100 queda por encima de las versiones de prueba.
+          echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=2.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
       - run: npm ci
       - name: Tipos, lint y pruebas
         run: |
