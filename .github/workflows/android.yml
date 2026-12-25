@@ -1,0 +1,94 @@
+name: Android
+
+# En cada PR compila el APK (firmado de prueba). En main publica el APK firmado
+# con la llave fija, con un número de versión que siempre sube.
+on:
+  pull_request:
+    paths: ["apps/mobile/**", "lib/movil/**", "lib/mobile/*-contract.ts", ".github/workflows/android.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/mobile/**", "lib/movil/contract.ts", "lib/mobile/*-contract.ts", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    name: APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      PUBLICAR: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Número de versión
+        run: |
+          # Siempre sube; 100 queda por encima de las versiones de prueba.
+          echo "VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=2.1.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Tipos, lint y pruebas
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+      - name: Preparar firma y Firebase
+        env:
+          KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          elif [ "$PUBLICAR" = "true" ]; then
+            echo "::warning::Falta el secreto ANDROID_KEYSTORE_BASE64: se compila, pero no se publica."
+            echo "PUBLICAR=false" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+          fi
+      - name: Compilar APK
+        working-directory: apps/mobile/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: >
+          ./gradlew assembleRelease --no-daemon
+          -PversionCode=$VERSION_CODE -PversionName=$VERSION_NAME
+          -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+      - name: Nombrar APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/SDigitalCore-$VERSION_NAME.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SDigitalCore-${{ env.VERSION_NAME }}
+          path: ${{ runner.temp }}/SDigitalCore-${{ env.VERSION_NAME }}.apk
+          retention-days: 14
+      - name: Publicar versión
+        if: env.PUBLICAR == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "android-v$VERSION_CODE" "$RUNNER_TEMP/SDigitalCore-$VERSION_NAME.apk"
+          --title "$VERSION_NAME" --notes "App de administración para Android $VERSION_NAME"
+          --target "$GITHUB_SHA" --latest=false

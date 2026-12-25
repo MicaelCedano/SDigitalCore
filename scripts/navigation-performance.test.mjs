@@ -64,6 +64,7 @@ function environment({ actor = admin, wallet, audits = [] } = {}) {
       if (id === "@/modules/facturas/lib/display-date") return load("modules/facturas/lib/display-date.ts");
       if (id.startsWith("@/lib/dashboard/")) return load(`${id.slice(2)}.ts`);
       if (id === "./admin-operations") return load("lib/dashboard/admin-operations.ts");
+      if (id === "@/lib/auth/actor-context") return { requestActor: { getStore: () => undefined } };
       throw new Error(`Unrecognized dependency: ${id}`);
     };
     new Function("require", "module", "exports", code)(requireMock, cjsModule, cjsModule.exports);

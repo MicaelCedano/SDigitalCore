@@ -1,43 +1,36 @@
 package com.sdigitalcore.mobilev2
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
-import android.util.Base64
-import java.io.ByteArrayOutputStream
-import java.util.UUID
-import android.content.Intent
 import android.net.Uri
-import android.provider.MediaStore
 import android.os.Build
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.Base64
 import android.view.HapticFeedbackConstants
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.*
 import com.journeyapps.barcodescanner.ScanOptions
-import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.HttpCookie
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.Executors
 
+/** Lo que solo puede hacer Android: cámara, widget, versión e instalación. */
 class CoreNative(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
-    private val origin = "https://sdigitalcore.vercel.app"
     private val executor = Executors.newSingleThreadExecutor()
-    private val vault = SessionVault(context)
-    private val cookies = linkedMapOf<String, String>()
     private val preferences = context.getSharedPreferences("core_preview", 0)
     private var photoPromise: Promise? = null
     private var scanPromise: Promise? = null
     private var cameraUri: Uri? = null
 
     init {
-        try {
-            val saved = JSONObject(vault.read() ?: "{}")
-            saved.keys().forEach { cookies[it] = saved.getString(it) }
-        } catch (_: Exception) { vault.clear() }
         context.addActivityEventListener(object : BaseActivityEventListener() {
             override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
                 if (requestCode == 7103) {
@@ -63,141 +56,106 @@ class CoreNative(private val context: ReactApplicationContext) : ReactContextBas
     }
 
     override fun getName() = "CoreNative"
-    private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
-    private fun clearSession() { cookies.clear(); vault.clear() }
-
-    private class HttpError(val code: String, message: String) : IllegalStateException(message)
-
-    private fun request(path: String, form: Map<String, String>? = null, json: String? = null): JSONObject {
-        // Callers cannot supply hosts or arbitrary URLs. Credentials are sent only to the existing Core host.
-        require(path.startsWith("/api/") && !path.contains("://"))
-        val connection = URL(origin + path).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 20000
-            connection.readTimeout = 30000
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Cache-Control", "no-store")
-            connection.setRequestProperty("User-Agent", "SDigitalCore-MobileV2/2.0.0-preview.8")
-            if (cookies.isNotEmpty()) connection.setRequestProperty("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
-            if (form != null) {
-                connection.requestMethod = "POST"
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-                connection.setRequestProperty("Origin", origin)
-                connection.setRequestProperty("X-Auth-Return-Redirect", "1")
-                connection.outputStream.use { it.write(form.entries.joinToString("&") { entry -> "${encode(entry.key)}=${encode(entry.value)}" }.toByteArray(Charsets.UTF_8)) }
-            }
-            if (json != null) {
-                connection.requestMethod = "POST"
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json")
-                connection.setRequestProperty("Origin", origin)
-                connection.setRequestProperty("X-SDigitalCore-Client", "mobile-v2")
-                connection.outputStream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-            }
-            val status = connection.responseCode
-            connection.headerFields.forEach { (name, values) ->
-                if (name?.equals("Set-Cookie", ignoreCase = true) == true) values.forEach { value ->
-                    HttpCookie.parse(value).forEach { cookie ->
-                        if (cookie.name.startsWith("authjs.") || cookie.name.startsWith("__Secure-authjs.") || cookie.name.startsWith("__Host-authjs.")) {
-                            if (cookie.maxAge == 0L) cookies.remove(cookie.name) else cookies[cookie.name] = cookie.value
-                        }
-                    }
-                }
-            }
-            if (cookies.isNotEmpty()) vault.write(JSONObject(cookies as Map<*, *>).toString()) else vault.clear()
-            if (status == 401 || status in 300..399) { clearSession(); throw HttpError("CORE_AUTH", "Tu sesión venció. Vuelve a iniciar sesión.") }
-            if (status == 403) throw HttpError("CORE_FORBIDDEN", "Tu cuenta no tiene permiso para esta operación. Actualiza tus permisos.")
-            val stream = if (status >= 400) connection.errorStream else connection.inputStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
-            if (!connection.contentType.orEmpty().contains("application/json")) throw IllegalStateException("El servidor no devolvió una respuesta válida. Inténtalo más tarde.")
-            val result = JSONObject(body)
-            if (status >= 400) throw HttpError(if (status == 409) "CORE_CONFLICT" else if (status == 400) "CORE_INVALID" else "CORE_REQUEST", result.optString("error", "No se pudo completar la consulta."))
-            return result
-        } finally { connection.disconnect() }
-    }
 
     private fun run(promise: Promise, work: () -> Any?) {
         executor.execute {
             try { promise.resolve(work()) }
             catch (error: Exception) {
-                val message = if (error is IllegalStateException || error is IllegalArgumentException) error.message else "No se pudo conectar. Revisa tu conexión e inténtalo de nuevo."
-                promise.reject(if (error is HttpError) error.code else "CORE_REQUEST", message)
+                val message = if (error is IllegalStateException || error is IllegalArgumentException) error.message else "No se pudo completar la operación. Revisa tu conexión."
+                promise.reject("CORE_REQUEST", message)
             }
         }
-    }
-
-    @ReactMethod fun getSession(promise: Promise) = run(promise) {
-        if (cookies.keys.none { it.contains("session-token") }) null else {
-            val result = request("/api/auth/session")
-            if (result.optJSONObject("user")?.optString("id").isNullOrBlank()) { clearSession(); null } else result.toString()
-        }
-    }
-
-    @ReactMethod fun login(username: String, password: String, promise: Promise) = run(promise) {
-        require(username.trim().isNotEmpty() && password.length >= 6) { "Escribe tu usuario y contraseña." }
-        clearSession()
-        try {
-            val csrf = request("/api/auth/csrf").getString("csrfToken")
-            val result = request("/api/auth/callback/credentials", mapOf("username" to username.trim(), "password" to password, "csrfToken" to csrf, "callbackUrl" to "$origin/dashboard"))
-            if (result.optString("url").contains("error=")) throw IllegalStateException("Usuario o contraseña incorrectos.")
-            val session = request("/api/auth/session")
-            if (session.optJSONObject("user")?.optString("id").isNullOrBlank()) throw IllegalStateException("No se pudo iniciar sesión. Verifica tus credenciales.")
-            session.toString()
-        } catch (error: Exception) { clearSession(); throw error }
-    }
-
-    @ReactMethod fun logout(promise: Promise) = run(promise) {
-        try {
-            if (cookies.isNotEmpty()) {
-                val csrf = request("/api/auth/csrf").getString("csrfToken")
-                request("/api/auth/signout", mapOf("csrfToken" to csrf, "callbackUrl" to "$origin/login"))
-            }
-        } catch (_: Exception) { /* Local logout must also succeed when offline. */ }
-        finally { clearSession() }
-        null
-    }
-
-    @ReactMethod fun searchImei(query: String, page: Double, promise: Promise) = run(promise) {
-        require(query.length in 3..80 && Regex("^[a-zA-Z0-9][a-zA-Z0-9._/-]*$").matches(query)) { "Escribe al menos 3 caracteres válidos." }
-        request("/api/search/imei?q=${encode(query)}&page=${page.toInt().coerceIn(1, 1000)}&pageSize=8").toString()
-    }
-
-    @ReactMethod fun notifications(promise: Promise) = run(promise) { request("/api/dashboard/notifications").toString() }
-
-    @ReactMethod fun workspace(module: String, query: String, page: Double, promise: Promise) = run(promise) {
-        require(module in setOf("", "qc", "almacen", "recibos", "garantias", "reparaciones", "desbloqueos", "centro-trabajo", "facturas", "wallet", "configuracion")) { "Módulo no disponible." }
-        require(query.length <= 80) { "La búsqueda no puede exceder 80 caracteres." }
-        val parameters = if (module.isEmpty()) "" else "?module=${encode(module)}&q=${encode(query)}&page=${page.toInt().coerceIn(1, 1000)}"
-        request("/api/mobile/workspace$parameters").toString()
     }
 
     @ReactMethod fun newCommandId(promise: Promise) { promise.resolve(UUID.randomUUID().toString()) }
 
-    @ReactMethod fun qcList(query: String, page: Double, promise: Promise) = run(promise) {
-        require(query.length <= 80)
-        request("/api/mobile/qc?q=${encode(query)}&page=${page.toInt().coerceIn(1, 1000)}").toString()
+    @ReactMethod fun getTheme(promise: Promise) { promise.resolve(preferences.getString("theme", "system")) }
+
+    @ReactMethod fun setTheme(value: String, promise: Promise) {
+        preferences.edit().putString("theme", if (value in setOf("light", "dark")) value else "system").apply()
+        promise.resolve(null)
     }
 
-    @ReactMethod fun qcDetail(deviceId: String, promise: Promise) = run(promise) {
-        require(deviceId.length in 1..100)
-        request("/api/mobile/qc?deviceId=${encode(deviceId)}").toString()
+    /** Token vacío = sesión cerrada: se borra lo guardado y se detiene la revisión. */
+    @ReactMethod fun setWidgetToken(token: String, promise: Promise) = run(promise) {
+        val vault = SessionVault(context)
+        if (token.isEmpty()) {
+            vault.clear()
+            WidgetStore.clear(context)
+            PendingWorker.stop(context)
+            PendingWidget.render(context)
+        } else {
+            if (vault.read() != token) {
+                WidgetStore.clear(context)
+                PendingWorker.stop(context)
+                vault.write(token)
+            }
+            PendingWorker.schedule(context)
+            PendingWorker.now(context)
+        }
+        null
     }
 
-    @ReactMethod fun saveQcReview(payload: String, promise: Promise) = run(promise) {
-        require(payload.length <= 8192)
-        request("/api/mobile/qc/review", json = JSONObject(payload).toString()).toString()
+    @ReactMethod fun refreshWidget(promise: Promise) = run(promise) { PendingWorker.now(context); null }
+
+    @ReactMethod fun appVersion(promise: Promise) = run(promise) {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        @Suppress("DEPRECATION")
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else info.versionCode
+        Arguments.createMap().apply { putInt("versionCode", code); putString("versionName", info.versionName) }
     }
 
-    @ReactMethod fun warehouseOverview(promise: Promise) = run(promise) {
-        request("/api/mobile/warehouse/overview").toString()
+    /** Destino del aviso o notificación con la que se abrió la app, una sola vez. */
+    @ReactMethod fun consumeTarget(promise: Promise) {
+        val intent = context.currentActivity?.intent
+        val kind = intent?.getStringExtra("pendingKind")
+        val id = intent?.getStringExtra("pendingId")
+        if (intent == null || kind == null || id == null) return promise.resolve(null)
+        intent.removeExtra("pendingKind")
+        intent.removeExtra("pendingId")
+        promise.resolve(Arguments.createMap().apply { putString("kind", kind); putString("id", id) })
     }
 
-    @ReactMethod fun warehouseSubmit(endpoint: String, payload: String, promise: Promise) = run(promise) {
-        require(endpoint in setOf("movement", "receipt", "stock-count")) { "Operación no disponible." }
-        require(payload.length <= 65536) { "Carga demasiado grande." }
-        request("/api/mobile/warehouse/$endpoint", json = JSONObject(payload).toString()).toString()
+    /** Descarga el APK publicado, comprueba su huella y abre el instalador. */
+    @ReactMethod fun installUpdate(url: String, sha256: String?, promise: Promise) = run(promise) {
+        require(url.startsWith("https://github.com/MicaelCedano/SDigitalCore/releases/download/", ignoreCase = true)) { "La descarga no es de SDigitalCore." }
+        val activity = context.currentActivity ?: throw IllegalStateException("Abre la aplicación para actualizar.")
+        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+            activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")))
+            throw IllegalStateException("Permite instalar aplicaciones desde SDigitalCore y vuelve a tocar Descargar.")
+        }
+        val directory = File(context.cacheDir, "update").apply { mkdirs() }
+        val file = File(directory, "sdigitalcore.apk")
+        val digest = MessageDigest.getInstance("SHA-256")
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 20000
+            connection.readTimeout = 60000
+            check(connection.responseCode == 200) { "No se pudo descargar la versión nueva." }
+            connection.inputStream.use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        check(total <= 250L * 1024 * 1024) { "La descarga es demasiado grande." }
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        } finally { connection.disconnect() }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (sha256 != null && !actual.equals(sha256, ignoreCase = true)) {
+            file.delete()
+            throw IllegalStateException("El archivo descargado no coincide. Inténtalo de nuevo.")
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        activity.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        null
     }
 
     private fun photoBytes(value: String): ByteArray {
@@ -228,22 +186,8 @@ class CoreNative(private val context: ReactApplicationContext) : ReactContextBas
         } finally { bitmap.recycle() }
     }
 
-    @ReactMethod fun uploadQcPhoto(deviceId: String, commandId: String, uri: String, promise: Promise) = run(promise) {
-        require(deviceId.length in 1..100)
-        UUID.fromString(commandId)
-        val body = JSONObject().put("deviceId", deviceId).put("commandId", commandId).put("base64", Base64.encodeToString(photoBytes(uri), Base64.NO_WRAP))
-        request("/api/mobile/qc/photo", json = body.toString()).toString()
-    }
-
-    @ReactMethod fun getPreferences(promise: Promise) { promise.resolve(preferences.getString("preview", "{}")) }
-    @ReactMethod fun setPreferences(value: String, promise: Promise) {
-        try {
-            require(value.length <= 100000)
-            val parsed = JSONObject(value)
-            require(parsed.keys().asSequence().all { it in setOf("theme", "drafts", "warehouse", "recents") })
-            check(preferences.edit().putString("preview", parsed.toString()).commit()) { "No se pudo guardar el borrador local." }
-            promise.resolve(null)
-        } catch (_: Exception) { promise.reject("PREFERENCES", "No se pudo guardar el borrador local.") }
+    @ReactMethod fun readPhoto(uri: String, promise: Promise) = run(promise) {
+        Base64.encodeToString(photoBytes(uri), Base64.NO_WRAP)
     }
 
     @ReactMethod fun scan(promise: Promise) {

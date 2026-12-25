@@ -17,12 +17,13 @@ import {
 } from 'lucide-react-native';
 import { useApp } from '../state/AppContext';
 
+// Mismos colores que la web; el modo oscuro es propio de la app.
 export const light = {
-  background: '#F6F7FB',
+  background: '#F4F7FB',
   surface: '#FFFFFF',
   text: '#101828',
   muted: '#667085',
-  border: '#EAECF0',
+  border: '#E4E7EC',
   primary: '#4F46E5',
   soft: '#EEF2FF',
   success: '#027A48',
@@ -30,17 +31,18 @@ export const light = {
   warning: '#B54708',
 };
 export const dark = {
-  background: '#0E1118',
-  surface: '#191E29',
+  background: '#0B1020',
+  surface: '#141A2B',
   text: '#F2F4F7',
-  muted: '#A4ADBD',
-  border: '#2B3240',
+  muted: '#98A2B3',
+  border: '#252D42',
   primary: '#A5B4FC',
-  soft: '#272D49',
+  soft: '#232A4A',
   success: '#6CE9A6',
   danger: '#FDA29B',
   warning: '#FEC84B',
 };
+export const FONT = 'Inter';
 export function useUI() {
   const app = useApp();
   const c = app.dark ? dark : light;
@@ -48,24 +50,30 @@ export function useUI() {
     () =>
       StyleSheet.create({
         screen: { flex: 1, backgroundColor: c.background },
-        content: { padding: 22, paddingBottom: 36, gap: 20 },
+        content: { padding: 18, width: '100%', maxWidth: 760, alignSelf: 'center', paddingBottom: 36, gap: 20 },
         title: {
-          fontSize: 32,
-          lineHeight: 38,
+          fontFamily: FONT,
+          fontSize: 26,
+          lineHeight: 32,
           fontWeight: '800',
           color: c.text,
           letterSpacing: -1.1,
         },
-        subtitle: { fontSize: 14, lineHeight: 21, color: c.muted },
-        label: { fontSize: 13, fontWeight: '600', color: c.muted },
+        subtitle: {
+          fontFamily: FONT, fontSize: 14, lineHeight: 21, color: c.muted },
+        label: {
+          fontFamily: FONT, fontSize: 13, fontWeight: '600', color: c.muted },
         heading: {
+          fontFamily: FONT,
           fontSize: 19,
           fontWeight: '700',
           color: c.text,
           letterSpacing: -0.4,
         },
-        body: { fontSize: 15, lineHeight: 22, color: c.text },
-        small: { fontSize: 12, lineHeight: 18, color: c.muted },
+        body: {
+          fontFamily: FONT, fontSize: 15, lineHeight: 22, color: c.text },
+        small: {
+          fontFamily: FONT, fontSize: 12, lineHeight: 18, color: c.muted },
         row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
         between: {
           flexDirection: 'row',
@@ -75,13 +83,14 @@ export function useUI() {
         },
         card: {
           backgroundColor: c.surface,
-          borderRadius: 24,
-          padding: 20,
+          borderRadius: 18,
+          padding: 18,
           borderWidth: 1,
           borderColor: c.border,
           gap: 14,
         },
         input: {
+          fontFamily: FONT,
           minHeight: 54,
           borderRadius: 16,
           borderWidth: 1,
@@ -108,6 +117,7 @@ export function useUI() {
           borderRadius: 20,
         },
         error: {
+          fontFamily: FONT,
           padding: 14,
           borderRadius: 14,
           backgroundColor: app.dark ? '#3A2029' : '#FEF3F2',
@@ -117,14 +127,6 @@ export function useUI() {
         },
         divider: { height: 1, backgroundColor: c.border },
         flex: { flex: 1 },
-        demo: {
-          marginHorizontal: 22,
-          marginTop: 12,
-          paddingHorizontal: 12,
-          paddingVertical: 7,
-          borderRadius: 12,
-          backgroundColor: c.soft,
-        },
       }),
     [c, app.dark],
   );
@@ -149,7 +151,6 @@ export function Screen({
   right?: React.ReactNode;
 }) {
   const { c, s } = useUI();
-  const { mode } = useApp();
   const header = (
     <View style={{ gap: 10 }}>
       {back ? (
@@ -181,13 +182,6 @@ export function Screen({
   );
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={s.screen}>
-      {mode === 'demo' ? (
-        <View style={s.demo}>
-          <Text style={[s.small, { color: c.primary, fontWeight: '600' }]}>
-            MODO DEMO · Datos de ejemplo · Solo en este teléfono
-          </Text>
-        </View>
-      ) : null}
       {scroll ? (
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -263,7 +257,7 @@ export function Button({
       ) : Icon ? (
         <Icon color={color} size={19} />
       ) : null}
-      <Text style={{ color, fontSize: 15, fontWeight: '700', flexShrink: 1 }}>
+      <Text style={{ fontFamily: FONT, color, fontSize: 15, fontWeight: '700', flexShrink: 1 }}>
         {label}
       </Text>
     </Pressable>

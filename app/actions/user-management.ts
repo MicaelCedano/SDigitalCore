@@ -229,6 +229,7 @@ export async function submitAccessRequestAction(input: AccessRequestInput) {
 
     const existingRequest = await prisma.accessRequest.findFirst({ where: { OR: [{ username }, { email }] } });
     const passwordHash = await hashPassword(validated.password);
+    let requestId = existingRequest?.id;
     if (existingRequest) {
       if (existingRequest.username !== username || existingRequest.email !== email) {
         return { success: false as const, error: "El usuario o correo está usado por otra solicitud." };
@@ -238,13 +239,14 @@ export async function submitAccessRequestAction(input: AccessRequestInput) {
         data: { name: validated.name, phone: validated.phone, passwordHash, status: "PENDING", assignedRole: null, customModules: [] },
       });
     } else {
-      await prisma.accessRequest.create({ data: { name: validated.name, username, email, phone: validated.phone, passwordHash } });
+      requestId = (await prisma.accessRequest.create({ data: { name: validated.name, username, email, phone: validated.phone, passwordHash }, select: { id: true } })).id;
     }
     await sendPushToRole("ADMIN", {
       title: "Nueva solicitud de acceso",
-      body: `${validated.name} solicita una cuenta para SDigitalCore.`,
+      body: "Hay una solicitud de acceso por revisar.",
       route: "/configuracion",
       type: "access_request.created",
+      pending: { kind: "acceso", id: requestId },
     });
     revalidatePath("/configuracion");
     revalidatePath("/dashboard");

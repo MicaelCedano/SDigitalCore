@@ -1,16 +1,17 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
-import { AppProvider } from '../src/state/AppContext';
 import { QcReviewDetails } from '../src/screens/QcReviewDetails';
 import type { QcReview } from '../src/services/native';
+
+jest.mock('../src/state/AppContext', () => ({
+  useApp: () => ({ dark: false }),
+}));
 
 async function renderReview(review: QcReview | null | undefined) {
   let app!: ReactTestRenderer.ReactTestRenderer;
   await ReactTestRenderer.act(async () => {
     app = ReactTestRenderer.create(
-      <AppProvider>
-        <QcReviewDetails review={review} />
-      </AppProvider>,
+      <QcReviewDetails review={review} />,
     );
   });
   const rendered = JSON.stringify(app.toJSON());

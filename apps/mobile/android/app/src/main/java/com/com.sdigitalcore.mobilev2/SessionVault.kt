@@ -10,10 +10,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Session cookies stay inside the app, encrypted with a non-exportable Android Keystore key. */
+/**
+ * Guarda el token de solo lectura del widget, cifrado con una llave del Keystore
+ * que no se puede exportar. La sesión principal la guarda expo-secure-store.
+ */
 internal class SessionVault(context: Context) {
-    private val prefs = context.getSharedPreferences("core_session", Context.MODE_PRIVATE)
-    private val alias = "sdigitalcore_mobile_v2_session"
+    private val prefs = context.getSharedPreferences("core_widget_token", Context.MODE_PRIVATE)
+    private val alias = "sdigitalcore_widget_token"
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -27,7 +30,7 @@ internal class SessionVault(context: Context) {
     }
 
     fun read(): String? = try {
-        val saved = prefs.getString("cookies", null)
+        val saved = prefs.getString("token", null)
         if (saved == null) null else {
             val parts = saved.split(":", limit = 2)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -41,7 +44,7 @@ internal class SessionVault(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
         val encrypted = Base64.encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
-        prefs.edit().putString("cookies", "$iv:$encrypted").apply()
+        prefs.edit().putString("token", "$iv:$encrypted").apply()
     }
 
     fun clear() { prefs.edit().clear().apply() }

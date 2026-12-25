@@ -104,9 +104,10 @@ export async function createImeiRequestAction(input: CreateImeiRequestInput) {
 
     await sendPushToRole("ADMIN", {
       title: "Nueva solicitud de IMEIs",
-      body: `${user.name || user.email} solicitó revisar ${validImeis.length} IMEI(s).`,
+      body: `Piden revisar ${validImeis.length} equipo(s).`,
       route: "/qc/solicitudes",
       type: "qc_imei_request.created",
+      pending: { kind: "imei", id: request.id },
     });
 
     revalidatePath("/qc");
@@ -424,7 +425,7 @@ export async function assignDeviceToQcAction(deviceId: string, qcId: string | nu
     if (qcId) {
       await sendPushToUsers([qcId], {
         title: "Equipo QC asignado",
-        body: `Se te asignó el equipo ${device.imei || device.id} para revisión.`,
+        body: "Se te asignó un equipo para revisión.",
         route: device.batchId ? `/qc/lotes/${device.batchId}` : "/qc",
         type: "qc_device.assigned",
       });

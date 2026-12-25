@@ -1,4 +1,5 @@
-const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
+const { getDefaultConfig } = require('expo/metro-config');
+const { mergeConfig } = require('@react-native/metro-config');
 const path = require('node:path');
 
 /**
@@ -9,7 +10,10 @@ const path = require('node:path');
  */
 const config = {
   maxWorkers: 4,
-  watchFolders: [path.resolve(__dirname, '../../lib/mobile')],
+  watchFolders: [
+    path.resolve(__dirname, '../../lib/mobile'),
+    path.resolve(__dirname, '../../lib/movil'),
+  ],
 };
 
 module.exports = mergeConfig(getDefaultConfig(__dirname), config);

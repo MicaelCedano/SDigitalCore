@@ -11,7 +11,8 @@ import { createEvent } from "@/modules/garantias/lib/warranty-operations";
 import { assignCasesToTechnician } from "@/modules/garantias/actions/warranty";
 import { revalidatePath } from "next/cache";
 
-const REPAIR_RATE_FALLBACK = 50; // RD$ por equipo reparado (fórmula SDigitalSystem)
+import { sendPushToRole } from "@/lib/mobile/push";
+import { REPAIR_RATE_FALLBACK } from "@/modules/reparaciones/repair-rate";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -358,6 +359,15 @@ export async function reportRepairWorkAction(input: unknown): Promise<Result<{ j
     revalidatePath("/reparaciones");
     revalidatePath("/garantias");
     const reparados = items.filter((item) => item.resultado === "REPAIRED").length;
+    if (result.job.status === "PENDING_PAYMENT") {
+      await sendPushToRole("ADMIN", {
+        title: `Reparación ${result.jobCode} pendiente`,
+        body: `${items.length} equipo(s) esperan aprobación.`,
+        route: "/reparaciones/pagos",
+        type: "repair_job.created",
+        pending: { kind: "reparacion", id: result.job.id },
+      });
+    }
     return ok({ jobId: result.job.id, jobCode: result.jobCode, montoPorEquipo, montoTotal: reparados * montoPorEquipo, documentCodes: result.documentCodes });
   } catch (error) {
     return fail(error);
