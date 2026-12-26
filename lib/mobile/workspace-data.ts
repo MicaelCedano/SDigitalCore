@@ -612,7 +612,7 @@ export async function readWorkspaceModule(
         item.code,
         item.imei,
         ...item.fields.map((f) => f.value),
-        ...item.lines.flatMap((line) => [line.title, line.subtitle]),
+        ...item.lines.flatMap((line) => [line.title, line.subtitle, line.imei]),
       ].some((value) => value?.toLocaleLowerCase("es").includes(normalized))
     );
   }

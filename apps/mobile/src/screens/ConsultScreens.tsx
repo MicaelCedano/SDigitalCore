@@ -203,7 +203,7 @@ export function ModuleScreen() {
     try {
       const next = await getModulePage(module, query.trim(), data.page + 1);
       if (generation.current === id)
-        setData({ ...next, entries: [...data.entries, ...next.entries] });
+        setData({ ...next, people: data.people, entries: [...data.entries, ...next.entries] });
     } catch (err) {
       setError(errorText(err));
     } finally {

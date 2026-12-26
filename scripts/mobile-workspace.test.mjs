@@ -53,7 +53,7 @@ const dependencies = {
   '@/modules/almacen/actions/warehouse': { getWarehouseProductsAction: async (...args) => { calls.push({ name: 'stock', args }); return success(args[0] === 'no existe' ? [] : [fixture]); } },
   '@/modules/almacen/actions/goods-receipt': { getGoodsReceiptsAction: method('receipts', success([{ ...fixture, receiptNumber: 'REC-1', items: [{ description: 'Samsung A17', imeiOrSerial: '000000000000001', quantity: 2 }] }])) },
   '@/modules/garantias/actions/warranty': { listWarrantyCases: method('warranties', success({ cases: [{ ...fixture, model: 'A17', problem: 'Nota original', imei: '000000000000001' }], total: 41 })), getWarrantyDashboardStats: method('warrantyStats', success({ ACTIVE_TOTAL: 1 })) },
-  '@/modules/reparaciones/actions/repairs': { getPendingRepairJobsAction: method('adminRepairs', success([{ ...fixture, jobCode: 'REP-1', status: 'PENDING_PAYMENT', montoTotal: 10, technician: { repairRates: [{ activo: true, montoPorReparacion: '75' }] }, items: [{ resultado: 'REPAIRED' }, { resultado: 'UNREPAIRED' }] }])), getRepairDashboardAction: method('myRepairs', success({ data: { queue: [], myJobs: [{ ...fixture, jobCode: 'REP-2' }] } })) },
+  '@/modules/reparaciones/actions/repairs': { getPendingRepairJobsAction: method('adminRepairs', success([{ ...fixture, jobCode: 'REP-1', status: 'PENDING_PAYMENT', montoTotal: 10, technician: { repairRates: [{ activo: true, montoPorReparacion: '75' }] }, items: [{ resultado: 'REPAIRED', imei: '350000000000101' }, { resultado: 'UNREPAIRED' }] }])), getRepairDashboardAction: method('myRepairs', success({ data: { queue: [], myJobs: [{ ...fixture, jobCode: 'REP-2' }] } })) },
   '@/modules/reparaciones/repair-rate': { REPAIR_RATE_FALLBACK: 50 },
   '@/modules/desbloqueos/actions/unlocks': { getUnlockRequestsAction: method('unlocks', success([{ ...fixture, requestCode: 'DES-1', model: 'A17', imeis: ['000000000000001'], adminObservation: 'Respuesta original' }])) },
   '@/modules/facturas/actions/invoice': { getInvoicesAction: method('invoices', success([{ ...fixture, invoiceNumber: 'CND-1', type: 'CONDUCE', total: 999999, items: [{ description: 'A17', quantity: 2, totalPrice: 888888, imeis: '000000000000001' }] }])) },
@@ -80,6 +80,8 @@ const adminRepairs = await readWorkspaceModule('reparaciones', '', 1, { roleCode
 assert.match(adminRepairs.entries[0].fields.find(field => field.label === 'Monto total').value, /75\.00/, 'Show what approving would pay today');
 assert.equal(calls.filter(call => call.name === 'adminRepairs').length, 1);
 assert.equal(calls.filter(call => call.name === 'myRepairs').length, 1);
+const byImei = await readWorkspaceModule('reparaciones', '350000000000101', 1, { roleCode: 'ADMIN' });
+assert.equal(byImei.entries.length, 1, 'Repair jobs are found by the IMEI of any of their devices');
 assert.equal(calls.filter(call => call.name === 'teamWallets').length, 0, 'Only administrators see the balances of other people');
 const adminWallet = await readWorkspaceModule('wallet', '', 1, { roleCode: 'ADMIN' });
 assert.equal(adminWallet.people.items[0].status, 'NO_WALLET');
