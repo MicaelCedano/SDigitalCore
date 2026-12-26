@@ -1,7 +1,7 @@
 /** Estado mínimo compartido por la barra superior y el menú lateral. */
-type State = { drawer: boolean; pending: number };
+type State = { drawer: boolean; pending: number; wallet: string | null };
 
-let state: State = { drawer: false, pending: 0 };
+let state: State = { drawer: false, pending: 0, wallet: null };
 const listeners = new Set<() => void>();
 
 function set(next: Partial<State>) {
@@ -19,6 +19,7 @@ export const shell = {
   },
   openDrawer: () => set({ drawer: true }),
   closeDrawer: () => set({ drawer: false }),
+  setWallet: (wallet: string | null) => set({ wallet }),
   setPending: (pending: number) => set({ pending }),
 };
 

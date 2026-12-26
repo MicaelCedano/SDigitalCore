@@ -133,7 +133,7 @@ export function PendingScreen() {
     );
   return (
     <SafeAreaView
-      edges={['top', 'right']}
+      edges={['top', 'right', 'bottom']}
       style={[s.screen, { backgroundColor: c.surface }]}>
       <TopBar title="Pendientes" />
       <View style={[s.screen, { flexDirection: 'row' }]}>

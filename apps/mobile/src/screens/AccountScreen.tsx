@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, Linking, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { Button, Card, Screen, useUI } from '../design-system/ui';
+import { ACCENT, Avatar, Badge, Button, Card, Screen, useUI } from '../design-system/ui';
 import { Chip, ErrorBox } from '../components/common';
 import { native } from '../native';
 import { errorText } from '../services/native';
@@ -14,7 +14,7 @@ const THEMES: [Theme, string][] = [
 ];
 
 export function AccountScreen() {
-  const { s } = useUI();
+  const { s, c } = useUI();
   const app = useApp();
   const navigation = useNavigation();
   const [busy, setBusy] = useState(false);
@@ -43,10 +43,18 @@ export function AccountScreen() {
   }
 
   return (
-    <Screen bar="Mi perfil" title="Mi cuenta" back={() => navigation.goBack()}>
-      <Card>
-        <Text style={s.heading}>{app.user?.name || app.user?.email}</Text>
-        <Text style={s.subtitle}>{app.user?.roleCode}</Text>
+    <Screen bar="Mi perfil" back={() => navigation.goBack()}>
+      <Card style={{ padding: 20, gap: 4 }}>
+        <Text accessibilityRole="header" style={[s.title, { fontSize: 19 }]}>Mi Perfil de Usuario</Text>
+        <Text style={s.subtitle}>Tu cuenta, la apariencia y los avisos de este teléfono.</Text>
+      </Card>
+      <Card style={{ alignItems: 'center', paddingVertical: 24, gap: 8 }}>
+        <View style={{ padding: 4, borderRadius: 60, backgroundColor: c.soft }}>
+          <Avatar name={app.user?.name || app.user?.email || 'U'} size={92} />
+        </View>
+        <Text style={[s.title, { fontSize: 18, marginTop: 6 }]}>{app.user?.name || app.user?.email}</Text>
+        <Badge label={`Rol: ${app.user?.roleCode ?? ''}`} color={ACCENT.indigo} center />
+        <Text style={s.small}>{app.user?.email}</Text>
       </Card>
       <Card>
         <Text style={s.heading}>Apariencia</Text>

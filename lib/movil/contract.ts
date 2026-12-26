@@ -50,6 +50,8 @@ export type ChartBar = { key: PendingKind; label: string; value: number; color: 
 
 export type Home = {
   greetingName: string;
+  /** Saldo que la barra superior de la web muestra junto al usuario. */
+  walletBalance?: string | null;
   isAdmin: boolean;
   chart: { title: string; unit: "DOP" | "count"; total: number; count: number; bars: ChartBar[] } | null;
   kpis: { key: string; label: string; value: string }[];

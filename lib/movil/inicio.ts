@@ -1,4 +1,5 @@
 import { getAdminOperationsOverview } from "@/lib/dashboard/admin-operations";
+import { getDashboardHeaderSummary } from "@/lib/dashboard/header-summary";
 import { getUserOperationsOverview } from "@/lib/dashboard/user-operations";
 import type { ChartBar, Home, PendingItem, PendingKind } from "./contract";
 import { listPending } from "./pendientes";
@@ -30,10 +31,17 @@ const kpi = (key: string, label: string, value: number | string) => ({ key, labe
 const pesos = (value: number) => `RD$ ${value.toLocaleString("es-DO")}`;
 
 export async function readHome(user: MobileUser): Promise<Home> {
-  const base = { greetingName: user.name?.split(" ")[0] || "usuario", fetchedAt: new Date().toISOString() };
+  const name = { greetingName: user.name?.split(" ")[0] || "usuario", fetchedAt: new Date().toISOString() };
+  const isAdmin = user.roleCode === "ADMIN";
+  const header = getDashboardHeaderSummary(user.id, isAdmin);
 
-  if (user.roleCode === "ADMIN") {
-    const [overview, pending] = await Promise.all([getAdminOperationsOverview(user.id), listPending(user)]);
+  if (isAdmin) {
+    const [{ walletBalance }, overview, pending] = await Promise.all([
+      header,
+      getAdminOperationsOverview(user.id),
+      listPending(user),
+    ]);
+    const base = { ...name, walletBalance };
     return {
       ...base,
       isAdmin: true,
@@ -51,7 +59,10 @@ export async function readHome(user: MobileUser): Promise<Home> {
     };
   }
 
-  const overview = await getUserOperationsOverview(user.id, user.allowedModules, user.roleCode);
+  const [{ walletBalance }, overview] = await Promise.all([
+    header,
+    getUserOperationsOverview(user.id, user.allowedModules, user.roleCode),
+  ]);
   const kpis: Home["kpis"] = [];
   if (overview.wallet) kpis.push(kpi("wallet", "Saldo en wallet", pesos(overview.wallet.balance)));
   if (overview.workCenter) kpis.push(kpi("centro-trabajo", "Mis tareas pendientes", overview.workCenter.totalPending));
@@ -61,5 +72,5 @@ export async function readHome(user: MobileUser): Promise<Home> {
   if (overview.unlocks) kpis.push(kpi("desbloqueos", "Desbloqueos pendientes", overview.unlocks.pendingCount));
   if (overview.warehouse) kpis.push(kpi("almacen", "Solicitudes pendientes", overview.warehouse.pendingRequestsCount));
   if (overview.sales) kpis.push(kpi("facturas", "Facturas de hoy", overview.sales.invoicesCountToday));
-  return { ...base, isAdmin: false, chart: null, kpis };
+  return { ...name, walletBalance, isAdmin: false, chart: null, kpis };
 }

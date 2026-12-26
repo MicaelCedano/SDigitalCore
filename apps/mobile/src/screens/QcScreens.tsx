@@ -20,7 +20,6 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   Camera,
   Check,
-  ClipboardCheck,
   ImagePlus,
   RefreshCw,
   Save,
@@ -33,9 +32,10 @@ import {
   type QcResult,
 } from '../../../../lib/mobile/qc-contract';
 import {
+  Badge,
   Button,
   Card,
-  Row,
+  MONO,
   Screen,
   Skeleton,
   useUI,
@@ -54,6 +54,7 @@ import {
   QcSubmission,
   type PendingPhoto,
 } from '../services/qc';
+import { statusColor } from '../services/status';
 import type { RootRoutes } from '../navigation/types';
 
 const dateText = (value: string) =>
@@ -174,7 +175,8 @@ export function QcListScreen({ back }: { back?: () => void }) {
   }
   return (
     <Screen
-      title="Control de Calidad"
+      bar="Control de calidad"
+      title="Equipos por revisar"
       subtitle="Equipos asignados a tu cuenta. Administración puede consultar todos los lotes activos."
       back={back}
       scroll={false}
@@ -211,18 +213,25 @@ export function QcListScreen({ back }: { back?: () => void }) {
         onRefresh={() => setAttempt(value => value + 1)}
         renderItem={({ item }) => (
           <Card style={{ marginBottom: 12 }}>
-            <Row
-              icon={ClipboardCheck}
-              title={item.model}
-              subtitle={`${item.imei}\n${
-                item.batchNumber ?? 'Sin lote'
-              } · ${resultText(item.result)}${
-                item.assignee ? `\nAsignado a ${item.assignee}` : ''
-              }`}
+            <Pressable
+              accessibilityRole="button"
               onPress={() =>
                 navigation.navigate('QcDevice', { deviceId: item.id })
               }
-            />
+              style={{ gap: 5 }}>
+              <View style={s.between}>
+                <Text style={s.code}>{item.batchNumber ?? 'Sin lote'}</Text>
+                <Badge
+                  label={(item.result ? resultText(item.result) : 'Pendiente QC').toUpperCase()}
+                  color={statusColor(item.result ?? 'PENDING_QC')}
+                />
+              </View>
+              <Text style={s.heading}>{item.model}</Text>
+              <Text style={[s.small, { fontFamily: MONO }]}>{item.imei}</Text>
+              {item.assignee ? (
+                <Text style={s.small}>Asignado a {item.assignee}</Text>
+              ) : null}
+            </Pressable>
           </Card>
         )}
         ListEmptyComponent={
@@ -466,6 +475,7 @@ export function QcDeviceScreen() {
   const editable = !!data?.device.canReview && !pending && !busy;
   return (
     <Screen
+      bar="Control de calidad"
       title={data?.device.model || 'Revisión del equipo'}
       eyebrow="Control de Calidad"
       subtitle={

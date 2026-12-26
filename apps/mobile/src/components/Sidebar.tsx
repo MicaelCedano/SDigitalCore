@@ -60,7 +60,8 @@ const SECTIONS: [string, Item[]][] = [
   ],
 ];
 
-export function Sidebar({ current }: { current: string }) {
+/** `close` solo existe cuando el menú va encima; en tabletas está siempre visible. */
+export function Sidebar({ current, close }: { current: string; close?: () => void }) {
   const { c } = useUI();
   const { modules } = useApp();
   const allowed = new Set(modules.map(module => module.key));
@@ -79,9 +80,11 @@ export function Sidebar({ current }: { current: string }) {
           <Text style={{ fontFamily: FONT, fontSize: 15, fontWeight: '700', color: c.text }}>SDigitalCore</Text>
           <Text style={{ fontFamily: FONT, fontSize: 10, fontWeight: '600', color: c.primary }}>Enterprise Suite</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cerrar menú" onPress={shell.closeDrawer} hitSlop={10}>
-          <X color={c.faint} size={19} />
-        </Pressable>
+        {close ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Cerrar menú" onPress={close} hitSlop={10}>
+            <X color={c.faint} size={19} />
+          </Pressable>
+        ) : null}
       </View>
       <ScrollView contentContainerStyle={{ padding: 12, gap: 16 }}>
         {SECTIONS.map(([section, items]) => {
@@ -124,7 +127,7 @@ export function Drawer({ current }: { current: string }) {
     <Modal visible={drawer} transparent animationType="fade" statusBarTranslucent onRequestClose={shell.closeDrawer}>
       <View style={{ flex: 1, flexDirection: 'row', backgroundColor: 'rgba(2,6,24,0.4)' }}>
         <View style={{ width: 276, maxWidth: '82%' }}>
-          <Sidebar current={current} />
+          <Sidebar current={current} close={shell.closeDrawer} />
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Cerrar navegación" onPress={shell.closeDrawer} style={{ flex: 1 }} />
       </View>

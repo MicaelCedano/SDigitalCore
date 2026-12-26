@@ -86,7 +86,7 @@ function kpiBadge(key: string, value: string) {
 }
 
 export function HomeScreen() {
-  const { s, c } = useUI();
+  const { s, c, tint } = useUI();
   const { update, modules } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<RootRoutes>>();
   const home = useLoad(getHome);
@@ -102,6 +102,10 @@ export function HomeScreen() {
   useEffect(() => {
     if (pending.data) shell.setPending(pending.data.items.length);
   }, [pending.data]);
+
+  useEffect(() => {
+    if (data) shell.setWallet(data.walletBalance ?? null);
+  }, [data]);
 
   const reloadHome = home.reload;
   const reloadPending = pending.reload;
@@ -175,7 +179,7 @@ export function HomeScreen() {
   );
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[s.screen, { backgroundColor: c.surface }]}>
+    <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={[s.screen, { backgroundColor: c.surface }]}>
       <TopBar title="Resumen general" />
       <ScrollView
         style={s.screen}
@@ -275,7 +279,7 @@ export function HomeScreen() {
         ) : null}
 
         {money4 && money4.count > 0 ? (
-          <View style={[s.card, s.row, { alignItems: 'flex-start', borderColor: `${ACCENT.amber}55`, backgroundColor: `${ACCENT.amber}12` }]}>
+          <View style={[s.card, s.row, { alignItems: 'flex-start', elevation: 0, borderColor: tint(ACCENT.amber).line, backgroundColor: tint(ACCENT.amber).fill }]}>
             <IconBox icon={CircleAlert} color={ACCENT.amber} />
             <View style={s.flex}>
               <Text style={[s.heading, { color: c.warning, fontSize: 13.5 }]}>
