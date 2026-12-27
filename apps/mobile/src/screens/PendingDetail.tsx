@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-  Alert,
   Image,
   Linking,
   Pressable,
@@ -25,6 +24,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { ACCENT, Badge, Button, Card, IconBox, Skeleton, useUI } from '../design-system/ui';
+import { dialog } from '../components/Dialog';
 import { DeviceLines } from '../components/EntryRows';
 import { KIND_COLOR } from '../services/status';
 import { Chip, ErrorBox, useLoad } from '../components/common';
@@ -47,6 +47,18 @@ const KIND_ICON: Record<PendingKind, LucideIcon> = {
   acceso: UserPlus,
   imei: Smartphone,
   tarea: ClipboardList,
+};
+
+/** Qué es el título de cada pendiente, para el mensaje de confirmación. */
+const TITLE_LABEL: Record<PendingKind, string> = {
+  reparacion: 'Técnico',
+  desbloqueo: 'Técnico',
+  qc: 'Enviado por',
+  retiro: 'Técnico',
+  almacen: 'Solicitud',
+  acceso: 'Persona',
+  imei: 'Persona',
+  tarea: 'Tarea',
 };
 
 /** Aprobar pagos exige huella (o el bloqueo del teléfono). */
@@ -97,7 +109,13 @@ export function PendingDetail({
         roleCode: role || undefined,
       });
       void native.refreshWidget().catch(() => undefined);
-      Alert.alert('Listo', action.success);
+      dialog.show({
+        icon: CircleCheck,
+        tone: 'success',
+        title: 'Listo',
+        message: action.success,
+        confirm: { label: 'Entendido' },
+      });
       done();
     } catch (err) {
       setFailure(errorText(err));
@@ -113,20 +131,20 @@ export function PendingDetail({
       setFailure('Elige el rol antes de aprobar.');
       return;
     }
-    Alert.alert(
-      action.label,
-      [data.code, data.title, data.amount !== null ? money(data.amount) : '']
-        .filter(Boolean)
-        .join('\n'),
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: action.label,
-          style: action.decision === 'reject' ? 'destructive' : 'default',
-          onPress: () => void run(action),
-        },
+    const reject = action.decision === 'reject';
+    dialog.show({
+      icon: reject ? CircleX : KIND_ICON[kind],
+      tone: reject ? 'danger' : 'success',
+      title: action.label,
+      message: reject ? 'Revisa los datos antes de rechazar.' : 'Revisa los datos antes de aprobar.',
+      amount: data.amount !== null ? money(data.amount) : undefined,
+      rows: [
+        { label: 'Código', value: data.code },
+        { label: TITLE_LABEL[kind], value: data.title },
       ],
-    );
+      cancel: 'Cancelar',
+      confirm: { label: action.label, onPress: () => void run(action) },
+    });
   }
 
   return (

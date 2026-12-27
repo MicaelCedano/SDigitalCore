@@ -1,7 +1,8 @@
 import React from 'react';
-import { Alert, Text, TextInput } from 'react-native';
+import { Text, TextInput } from 'react-native';
 import Renderer, { act } from 'react-test-renderer';
 import { QcDeviceScreen } from '../src/screens/QcScreens';
+import { dialog } from '../src/components/Dialog';
 import { Button } from '../src/design-system/ui';
 import { core } from '../src/services/native';
 import { parseQcDetail, parseQcPage, QcSubmission } from '../src/services/qc';
@@ -83,7 +84,7 @@ beforeEach(() => {
 });
 
 test('real review is confirmed explicitly and preserves the original reviewer and observation in history', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const show = jest.spyOn(dialog, 'show').mockImplementation(() => {});
   const view = await render();
   expect(text(view)).toContain('Alejandro de prueba');
   expect(text(view)).toContain('Observación del revisor original');
@@ -110,15 +111,13 @@ test('real review is confirmed explicitly and preserves the original reviewer an
     button(view, 'Registrar revisión real').props.onPress(),
   );
   expect(core.saveQcReview).not.toHaveBeenCalled();
-  expect(alert.mock.calls.at(-1)?.[1]).toContain('000000000000001');
-  expect(alert.mock.calls.at(-1)?.[1]).toContain('Revisor de prueba');
-  const choices = alert.mock.calls.at(-1)![2]!;
-  expect(choices.find(choice => choice.text === 'Cancelar')?.style).toBe(
-    'cancel',
-  );
-  await act(async () =>
-    choices.find(choice => choice.text === 'Registrar revisión')!.onPress!(),
-  );
+  const shown = show.mock.calls.at(-1)![0];
+  const values = shown.rows!.map(row => row.value);
+  expect(values).toContain('000000000000001');
+  expect(values).toContain('Revisor de prueba');
+  expect(shown.cancel).toBe('Cancelar');
+  expect(shown.confirm.label).toBe('Registrar revisión');
+  await act(async () => shown.confirm.onPress!());
   expect(core.saveQcReview).toHaveBeenCalledTimes(1);
   const payload = JSON.parse(jest.mocked(core.saveQcReview).mock.calls[0][0]);
   expect(payload).toMatchObject({
@@ -133,7 +132,7 @@ test('real review is confirmed explicitly and preserves the original reviewer an
   });
   expect(text(view)).toContain('Revisión registrada y fotos confirmadas');
   await act(async () => view.unmount());
-  alert.mockRestore();
+  show.mockRestore();
 });
 
 test('read-only details have history and no mutable form', async () => {
@@ -178,7 +177,7 @@ test('an expired session clears the app; permission revocation refreshes permiss
 });
 
 test('permission loss discards the rejected command before a new review can be submitted', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const show = jest.spyOn(dialog, 'show').mockImplementation(() => {});
   jest
     .mocked(core.saveQcReview)
     .mockRejectedValueOnce(
@@ -206,11 +205,7 @@ test('permission loss discards the rejected command before a new review can be s
     await act(async () =>
       button(view, 'Registrar revisión real').props.onPress(),
     );
-    await act(async () =>
-      alert.mock.calls
-        .at(-1)![2]!
-        .find(choice => choice.text === 'Registrar revisión')!.onPress!(),
-    );
+    await act(async () => show.mock.calls.at(-1)![0].confirm.onPress!());
   }
   await fill('C', 'Primer envío rechazado');
   expect(mockReload).toHaveBeenCalled();
@@ -224,7 +219,7 @@ test('permission loss discards the rejected command before a new review can be s
   expect(second.grade).toBe('D');
   expect(second.notes).toBe('Nueva revisión confirmada');
   await act(async () => view.unmount());
-  alert.mockRestore();
+  show.mockRestore();
 });
 
 test('photo retries preserve the inspection receipt and retry only unfinished photos', async () => {

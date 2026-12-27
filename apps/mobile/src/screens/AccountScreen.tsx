@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Alert, Linking, Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { LogOut } from 'lucide-react-native';
 import { ACCENT, Avatar, Badge, Button, Card, Screen, useUI } from '../design-system/ui';
 import { Chip, ErrorBox } from '../components/common';
+import { dialog } from '../components/Dialog';
 import { native } from '../native';
 import { errorText } from '../services/native';
 import { useApp, type Theme } from '../state/AppContext';
@@ -112,10 +114,14 @@ export function AccountScreen() {
         secondary
         danger
         onPress={() =>
-          Alert.alert('Cerrar sesión', 'Dejarás de recibir avisos aquí.', [
-            { text: 'Cancelar', style: 'cancel' },
-            { text: 'Cerrar sesión', onPress: () => void app.leave() },
-          ])
+          dialog.show({
+            icon: LogOut,
+            tone: 'danger',
+            title: 'Cerrar sesión',
+            message: 'Dejarás de recibir avisos en este teléfono.',
+            cancel: 'Cancelar',
+            confirm: { label: 'Cerrar sesión', onPress: () => void app.leave() },
+          })
         }
       />
     </Screen>

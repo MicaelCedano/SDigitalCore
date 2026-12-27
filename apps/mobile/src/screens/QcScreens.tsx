@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   AppState,
   FlatList,
   Image,
@@ -20,10 +19,12 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   Camera,
   Check,
+  ClipboardCheck,
   ImagePlus,
   RefreshCw,
   Save,
   ScanLine,
+  TriangleAlert,
 } from 'lucide-react-native';
 import {
   QC_CHECKLIST,
@@ -40,6 +41,7 @@ import {
   Skeleton,
   useUI,
 } from '../design-system/ui';
+import { dialog } from '../components/Dialog';
 import { useApp } from '../state/AppContext';
 import {
   core,
@@ -297,22 +299,22 @@ export function QcDeviceScreen() {
     };
   }, []);
   usePreventRemove(pending && !allowRemove.current, ({ data: event }) => {
-    Alert.alert(
-      'Envío pendiente',
-      'La revisión pudo registrarse. Las fotos pendientes todavía no están confirmadas. Reintenta aquí para completar el mismo envío.',
-      [
-        { text: 'Seguir aquí', style: 'cancel' },
-        {
-          text: 'Salir de todas formas',
-          style: 'destructive',
-          onPress: () => {
-            allowRemove.current = true;
-            setPending(false);
-            navigation.dispatch(event.action);
-          },
+    dialog.show({
+      icon: TriangleAlert,
+      tone: 'danger',
+      title: 'Envío pendiente',
+      message:
+        'La revisión pudo registrarse. Las fotos pendientes todavía no están confirmadas. Reintenta aquí para completar el mismo envío.',
+      cancel: 'Seguir aquí',
+      confirm: {
+        label: 'Salir de todas formas',
+        onPress: () => {
+          allowRemove.current = true;
+          setPending(false);
+          navigation.dispatch(event.action);
         },
-      ],
-    );
+      },
+    });
   });
   useEffect(() => {
     let active = true;
@@ -459,18 +461,20 @@ export function QcDeviceScreen() {
       );
       return;
     }
-    Alert.alert(
-      'Registrar revisión real',
-      `${data.device.model}\nIMEI: ${data.device.imei}\n${resultText(
-        result,
-      )} · Grado ${grade}\nRevisor: ${user?.name || user?.email}\n${
-        photos.length
-      } fotos. Se guardará en SDigitalCore.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Registrar revisión', onPress: () => void send() },
+    dialog.show({
+      icon: ClipboardCheck,
+      title: 'Registrar revisión real',
+      message: 'Se guardará en SDigitalCore.',
+      rows: [
+        { label: 'Equipo', value: data.device.model },
+        { label: 'IMEI', value: data.device.imei },
+        { label: 'Resultado', value: `${resultText(result)} · Grado ${grade}` },
+        { label: 'Revisor', value: user?.name || user?.email },
+        { label: 'Fotos', value: String(photos.length) },
       ],
-    );
+      cancel: 'Cancelar',
+      confirm: { label: 'Registrar revisión', onPress: () => void send() },
+    });
   }
   const editable = !!data?.device.canReview && !pending && !busy;
   return (
