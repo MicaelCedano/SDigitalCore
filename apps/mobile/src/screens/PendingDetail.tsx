@@ -1,6 +1,5 @@
 import React, { useCallback, useState } from 'react';
 import {
-  Alert,
   Image,
   Linking,
   Pressable,
@@ -11,18 +10,56 @@ import {
   View,
 } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
-import { Button, Card, Skeleton, useUI } from '../design-system/ui';
+import {
+  CircleCheck,
+  CircleX,
+  ClipboardList,
+  LockOpen,
+  Package,
+  ScanSearch,
+  Smartphone,
+  UserPlus,
+  Wallet,
+  Warehouse,
+  type LucideIcon,
+} from 'lucide-react-native';
+import { ACCENT, Badge, Button, Card, IconBox, Skeleton, useUI } from '../design-system/ui';
+import { dialog } from '../components/Dialog';
+import { DeviceLines } from '../components/EntryRows';
+import { KIND_COLOR } from '../services/status';
 import { Chip, ErrorBox, useLoad } from '../components/common';
 import { decide, getPendingDetail } from '../api/endpoints';
-import { money } from '../format';
+import { dateText, money } from '../format';
 import { native } from '../native';
 import { errorText } from '../services/native';
 import {
   MONEY_KINDS,
-  PENDING_LABELS,
   type PendingAction,
   type PendingKind,
 } from '../../../../lib/movil/contract';
+
+const KIND_ICON: Record<PendingKind, LucideIcon> = {
+  reparacion: Package,
+  desbloqueo: LockOpen,
+  qc: ScanSearch,
+  retiro: Wallet,
+  almacen: Warehouse,
+  acceso: UserPlus,
+  imei: Smartphone,
+  tarea: ClipboardList,
+};
+
+/** Qué es el título de cada pendiente, para el mensaje de confirmación. */
+const TITLE_LABEL: Record<PendingKind, string> = {
+  reparacion: 'Técnico',
+  desbloqueo: 'Técnico',
+  qc: 'Enviado por',
+  retiro: 'Técnico',
+  almacen: 'Solicitud',
+  acceso: 'Persona',
+  imei: 'Persona',
+  tarea: 'Tarea',
+};
 
 /** Aprobar pagos exige huella (o el bloqueo del teléfono). */
 export async function confirmIdentity(): Promise<string | null> {
@@ -72,7 +109,13 @@ export function PendingDetail({
         roleCode: role || undefined,
       });
       void native.refreshWidget().catch(() => undefined);
-      Alert.alert('Listo', action.success);
+      dialog.show({
+        icon: CircleCheck,
+        tone: 'success',
+        title: 'Listo',
+        message: action.success,
+        confirm: { label: 'Entendido' },
+      });
       done();
     } catch (err) {
       setFailure(errorText(err));
@@ -88,20 +131,20 @@ export function PendingDetail({
       setFailure('Elige el rol antes de aprobar.');
       return;
     }
-    Alert.alert(
-      action.label,
-      [data.code, data.title, data.amount !== null ? money(data.amount) : '']
-        .filter(Boolean)
-        .join('\n'),
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: action.label,
-          style: action.decision === 'reject' ? 'destructive' : 'default',
-          onPress: () => void run(action),
-        },
+    const reject = action.decision === 'reject';
+    dialog.show({
+      icon: reject ? CircleX : KIND_ICON[kind],
+      tone: reject ? 'danger' : 'success',
+      title: action.label,
+      message: reject ? 'Revisa los datos antes de rechazar.' : 'Revisa los datos antes de aprobar.',
+      amount: data.amount !== null ? money(data.amount) : undefined,
+      rows: [
+        { label: 'Código', value: data.code },
+        { label: TITLE_LABEL[kind], value: data.title },
       ],
-    );
+      cancel: 'Cancelar',
+      confirm: { label: action.label, onPress: () => void run(action) },
+    });
   }
 
   return (
@@ -115,23 +158,26 @@ export function PendingDetail({
       {!data && busy ? <Skeleton /> : null}
       {data && !error ? (
         <>
-          <View style={{ gap: 4 }}>
-            <Text style={s.label}>{PENDING_LABELS[kind]}</Text>
-            <Text accessibilityRole="header" style={s.title}>
-              {data.code}
-            </Text>
-            <Text style={s.subtitle}>{data.subtitle}</Text>
-            {data.amount !== null ? (
-              <Text style={[s.title, { color: c.primary }]}>
-                {money(data.amount)}
-              </Text>
-            ) : null}
-          </View>
-          <Card>
+          <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
+            <View style={{ padding: 16, gap: 12, backgroundColor: c.subtle }}>
+              <View style={s.row}>
+                <IconBox icon={KIND_ICON[kind]} color={KIND_COLOR[kind]} size={42} />
+                <View style={[s.flex, { gap: 2 }]}>
+                  <Text accessibilityRole="header" style={[s.code, { color: c.text, fontSize: 15 }]}>
+                    {data.code}
+                  </Text>
+                  <Text style={s.subtitle}>{data.title}</Text>
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                <Badge label={data.amount !== null ? 'PENDIENTE DE PAGO' : 'PENDIENTE'} color={ACCENT.amber} />
+                <Text style={s.small}>{dateText(data.date)}</Text>
+              </View>
+            </View>
             {data.fields.map(item => (
-              <View key={item.label} style={{ gap: 2 }}>
-                <Text style={s.label}>{item.label}</Text>
-                <Text selectable style={s.body}>
+              <View key={item.label} style={[s.between, { alignItems: 'flex-start', paddingHorizontal: 16, paddingVertical: 11, borderTopWidth: 1, borderColor: c.border }]}>
+                <Text style={[s.subtitle, { flexShrink: 0 }]}>{item.label}</Text>
+                <Text selectable style={[s.body, { flexShrink: 1, textAlign: 'right', fontWeight: '600' }]}>
                   {item.value}
                 </Text>
               </View>
@@ -157,21 +203,7 @@ export function PendingDetail({
             </Card>
           ) : null}
           {data.lines.length ? (
-            <Card>
-              <Text style={s.heading}>
-                {data.linesTitle} ({data.lines.length})
-              </Text>
-              {data.lines.map((line, index) => (
-                <View key={index}>
-                  <Text selectable style={s.body}>
-                    {line.title}
-                  </Text>
-                  {line.subtitle ? (
-                    <Text style={s.small}>{line.subtitle}</Text>
-                  ) : null}
-                </View>
-              ))}
-            </Card>
+            <DeviceLines title={`${data.linesTitle} (${data.lines.length})`} lines={data.lines} />
           ) : null}
           {data.roles ? (
             <Card>
@@ -195,6 +227,12 @@ export function PendingDetail({
           ) : null}
           {data.actions.length ? (
             <>
+              {data.amount !== null ? (
+                <View style={[s.card, s.between]}>
+                  <Text style={s.subtitle}>Total a pagar</Text>
+                  <Text style={[s.figure, { fontSize: 18 }]}>{money(data.amount)}</Text>
+                </View>
+              ) : null}
               <TextInput
                 accessibilityLabel="Observación"
                 placeholder="Observación (opcional)"
@@ -210,6 +248,8 @@ export function PendingDetail({
                 <Button
                   key={action.decision}
                   label={action.label}
+                  icon={action.decision === 'reject' ? CircleX : CircleCheck}
+                  success={action.decision === 'approve'}
                   secondary={action.decision === 'reject'}
                   danger={action.decision === 'reject'}
                   disabled={sending}

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   AppState,
   FlatList,
   Image,
@@ -25,6 +24,7 @@ import {
   RefreshCw,
   Save,
   ScanLine,
+  TriangleAlert,
 } from 'lucide-react-native';
 import {
   QC_CHECKLIST,
@@ -33,13 +33,15 @@ import {
   type QcResult,
 } from '../../../../lib/mobile/qc-contract';
 import {
+  Badge,
   Button,
   Card,
-  Row,
+  MONO,
   Screen,
   Skeleton,
   useUI,
 } from '../design-system/ui';
+import { dialog } from '../components/Dialog';
 import { useApp } from '../state/AppContext';
 import {
   core,
@@ -54,6 +56,7 @@ import {
   QcSubmission,
   type PendingPhoto,
 } from '../services/qc';
+import { statusColor } from '../services/status';
 import type { RootRoutes } from '../navigation/types';
 
 const dateText = (value: string) =>
@@ -174,7 +177,8 @@ export function QcListScreen({ back }: { back?: () => void }) {
   }
   return (
     <Screen
-      title="Control de Calidad"
+      bar="Control de calidad"
+      title="Equipos por revisar"
       subtitle="Equipos asignados a tu cuenta. Administración puede consultar todos los lotes activos."
       back={back}
       scroll={false}
@@ -211,18 +215,25 @@ export function QcListScreen({ back }: { back?: () => void }) {
         onRefresh={() => setAttempt(value => value + 1)}
         renderItem={({ item }) => (
           <Card style={{ marginBottom: 12 }}>
-            <Row
-              icon={ClipboardCheck}
-              title={item.model}
-              subtitle={`${item.imei}\n${
-                item.batchNumber ?? 'Sin lote'
-              } · ${resultText(item.result)}${
-                item.assignee ? `\nAsignado a ${item.assignee}` : ''
-              }`}
+            <Pressable
+              accessibilityRole="button"
               onPress={() =>
                 navigation.navigate('QcDevice', { deviceId: item.id })
               }
-            />
+              style={{ gap: 5 }}>
+              <View style={s.between}>
+                <Text style={s.code}>{item.batchNumber ?? 'Sin lote'}</Text>
+                <Badge
+                  label={(item.result ? resultText(item.result) : 'Pendiente QC').toUpperCase()}
+                  color={statusColor(item.result ?? 'PENDING_QC')}
+                />
+              </View>
+              <Text style={s.heading}>{item.model}</Text>
+              <Text style={[s.small, { fontFamily: MONO }]}>{item.imei}</Text>
+              {item.assignee ? (
+                <Text style={s.small}>Asignado a {item.assignee}</Text>
+              ) : null}
+            </Pressable>
           </Card>
         )}
         ListEmptyComponent={
@@ -288,22 +299,22 @@ export function QcDeviceScreen() {
     };
   }, []);
   usePreventRemove(pending && !allowRemove.current, ({ data: event }) => {
-    Alert.alert(
-      'Envío pendiente',
-      'La revisión pudo registrarse. Las fotos pendientes todavía no están confirmadas. Reintenta aquí para completar el mismo envío.',
-      [
-        { text: 'Seguir aquí', style: 'cancel' },
-        {
-          text: 'Salir de todas formas',
-          style: 'destructive',
-          onPress: () => {
-            allowRemove.current = true;
-            setPending(false);
-            navigation.dispatch(event.action);
-          },
+    dialog.show({
+      icon: TriangleAlert,
+      tone: 'danger',
+      title: 'Envío pendiente',
+      message:
+        'La revisión pudo registrarse. Las fotos pendientes todavía no están confirmadas. Reintenta aquí para completar el mismo envío.',
+      cancel: 'Seguir aquí',
+      confirm: {
+        label: 'Salir de todas formas',
+        onPress: () => {
+          allowRemove.current = true;
+          setPending(false);
+          navigation.dispatch(event.action);
         },
-      ],
-    );
+      },
+    });
   });
   useEffect(() => {
     let active = true;
@@ -450,22 +461,25 @@ export function QcDeviceScreen() {
       );
       return;
     }
-    Alert.alert(
-      'Registrar revisión real',
-      `${data.device.model}\nIMEI: ${data.device.imei}\n${resultText(
-        result,
-      )} · Grado ${grade}\nRevisor: ${user?.name || user?.email}\n${
-        photos.length
-      } fotos. Se guardará en SDigitalCore.`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Registrar revisión', onPress: () => void send() },
+    dialog.show({
+      icon: ClipboardCheck,
+      title: 'Registrar revisión real',
+      message: 'Se guardará en SDigitalCore.',
+      rows: [
+        { label: 'Equipo', value: data.device.model },
+        { label: 'IMEI', value: data.device.imei },
+        { label: 'Resultado', value: `${resultText(result)} · Grado ${grade}` },
+        { label: 'Revisor', value: user?.name || user?.email },
+        { label: 'Fotos', value: String(photos.length) },
       ],
-    );
+      cancel: 'Cancelar',
+      confirm: { label: 'Registrar revisión', onPress: () => void send() },
+    });
   }
   const editable = !!data?.device.canReview && !pending && !busy;
   return (
     <Screen
+      bar="Control de calidad"
       title={data?.device.model || 'Revisión del equipo'}
       eyebrow="Control de Calidad"
       subtitle={

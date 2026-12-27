@@ -14,6 +14,7 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { DialogHost } from './src/components/Dialog';
 import { Drawer, Sidebar } from './src/components/Sidebar';
 import { nav } from './src/navigation/shell';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -162,6 +163,7 @@ function Root() {
       </View>
       </View>
       {!wide && user ? <Drawer current={current} /> : null}
+      <DialogHost />
     </>
   );
 }

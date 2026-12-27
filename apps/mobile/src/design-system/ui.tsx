@@ -14,9 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
   Bell,
-  ChevronRight,
   Menu,
   Search,
+  WalletCards,
   type LucideIcon,
 } from 'lucide-react-native';
 import { useApp } from '../state/AppContext';
@@ -61,6 +61,26 @@ export const ACCENT = {
   amber: '#E17100',
   blue: '#155DFC',
   emerald: '#009966',
+};
+/** Fondo, borde y texto de cada acento en la web (tonos 50, 200 y 700). */
+const TINT: Record<string, [string, string, string]> = {
+  [ACCENT.indigo]: ['#EEF2FF', '#C6D2FF', '#432DD7'],
+  [ACCENT.violet]: ['#F5F3FF', '#DDD6FF', '#7008E7'],
+  [ACCENT.rose]: ['#FFF1F2', '#FFCCD3', '#C70036'],
+  [ACCENT.amber]: ['#FFFBEB', '#FEE685', '#BB4D00'],
+  [ACCENT.blue]: ['#EFF6FF', '#BEDBFF', '#1447E6'],
+  [ACCENT.emerald]: ['#ECFDF5', '#A4F4CF', '#007A55'],
+  '#62748E': ['#F1F5F9', '#E2E8F0', '#45556C'],
+};
+/** En modo oscuro los acentos usan su tono claro para que se lean bien. */
+const DARK_ACCENT: Record<string, string> = {
+  [ACCENT.indigo]: '#A3B3FF',
+  [ACCENT.violet]: '#C4B4FF',
+  [ACCENT.rose]: '#FFA1AD',
+  [ACCENT.amber]: '#FFB86A',
+  [ACCENT.blue]: '#8EC5FF',
+  [ACCENT.emerald]: '#5EE9B5',
+  '#62748E': '#CAD5E2',
 };
 export const MONO = 'monospace';
 export const FONT = 'Inter';
@@ -146,7 +166,14 @@ export function useUI() {
       }),
     [c, app.dark],
   );
-  return { c, s };
+  const tone = (color: string) => (app.dark ? DARK_ACCENT[color] ?? color : color);
+  const tint = (color: string) => {
+    const web = app.dark ? undefined : TINT[color];
+    return web
+      ? { fill: web[0], line: web[1], ink: web[2] }
+      : { fill: `${tone(color)}14`, line: `${tone(color)}30`, ink: tone(color) };
+  };
+  return { c, s, tone, tint };
 }
 
 export function Screen({
@@ -184,7 +211,7 @@ export function Screen({
   ) : null;
   return (
     <SafeAreaView
-      edges={['top', 'left', 'right']}
+      edges={['top', 'left', 'right', 'bottom']}
       style={[s.screen, { backgroundColor: c.surface }]}>
       <TopBar title={bar ?? 'SDigitalCore'} back={back} />
       <View style={s.screen}>
@@ -210,15 +237,10 @@ export function Screen({
 export function TopBar({ title, back }: { title: string; back?: () => void }) {
   const { c } = useUI();
   const { user } = useApp();
-  const wide = useWindowDimensions().width >= 720;
-  const { pending } = useSyncExternalStore(shell.subscribe, shell.get);
-  const initials = (user?.name || user?.email || 'U')
-    .split(' ')
-    .slice(0, 2)
-    .map((part: string) => part[0])
-    .join('')
-    .toUpperCase();
-  const button = { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' } as const;
+  const width = useWindowDimensions().width;
+  const wide = width >= 720;
+  const { pending, wallet } = useSyncExternalStore(shell.subscribe, shell.get);
+  const button = { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' } as const;
   return (
     <View
       style={{
@@ -226,7 +248,7 @@ export function TopBar({ title, back }: { title: string; back?: () => void }) {
         flexDirection: 'row',
         alignItems: 'center',
         paddingHorizontal: 8,
-        gap: 4,
+        gap: 3,
         backgroundColor: c.surface,
         borderBottomWidth: 1,
         borderColor: c.border,
@@ -244,6 +266,8 @@ export function TopBar({ title, back }: { title: string; back?: () => void }) {
       )}
       <Text
         numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.72}
         style={{ flex: 1, fontFamily: FONT, fontSize: 16, fontWeight: '700', letterSpacing: -0.3, color: c.text }}>
         {title}
       </Text>
@@ -260,31 +284,56 @@ export function TopBar({ title, back }: { title: string; back?: () => void }) {
           </View>
         ) : null}
       </Pressable>
+      {wallet !== null && width >= 360 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Saldo de mi wallet"
+          onPress={() => nav.go('Module', { module: 'wallet' })}
+          style={{ height: 34, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, borderRadius: 10, borderWidth: 1, borderColor: `${ACCENT.indigo}26`, backgroundColor: c.soft }}>
+          {width >= 420 ? <WalletCards color={c.primary} size={13} /> : null}
+          <Text numberOfLines={1} style={{ fontFamily: MONO, fontSize: 11, fontWeight: '700', color: c.primary }}>
+            {`RD$ ${Number(wallet).toLocaleString('es-DO', { maximumFractionDigits: wide ? 2 : 0 })}`}
+          </Text>
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Mi cuenta"
         onPress={() => nav.go('Account')}
-        style={{ width: 36, height: 36, marginLeft: 4, marginRight: 4, borderRadius: 18, backgroundColor: ACCENT.violet, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ fontFamily: FONT, color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>{initials}</Text>
+        style={{ marginLeft: 4, marginRight: 4 }}>
+        <Avatar name={user?.name || user?.email || 'U'} size={36} />
       </Pressable>
     </View>
   );
 }
 
 /** Etiqueta redondeada de la web. */
-export function Badge({ label, color }: { label: string; color: string }) {
+export function Badge({ label, color: accent, center }: { label: string; color: string; center?: boolean }) {
+  const { fill, line, ink } = useUI().tint(accent);
   return (
-    <View style={{ paddingHorizontal: 9, paddingVertical: 3, borderRadius: 20, backgroundColor: `${color}14`, borderWidth: 1, borderColor: `${color}30`, flexShrink: 1 }}>
-      <Text style={{ fontFamily: FONT, fontSize: 11, fontWeight: '700', color }}>{label}</Text>
+    <View style={{ alignSelf: center ? 'center' : 'flex-start', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 20, backgroundColor: fill, borderWidth: 1, borderColor: line, flexShrink: 1 }}>
+      <Text style={{ fontFamily: FONT, fontSize: 11, fontWeight: '700', color: ink }}>{label}</Text>
     </View>
   );
 }
 
 /** Cuadro de color con el icono, como en las tarjetas de la web. */
-export function IconBox({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
+export function IconBox({ icon: Icon, color: accent, size = 36 }: { icon: LucideIcon; color: string; size?: number }) {
+  const { tone, tint } = useUI();
+  const { fill, line } = tint(accent);
   return (
-    <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: `${color}14`, borderWidth: 1, borderColor: `${color}1F` }}>
-      <Icon color={color} size={18} />
+    <View style={{ width: size, height: size, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: fill, borderWidth: 1, borderColor: line }}>
+      <Icon color={tone(accent)} size={size / 2} />
+    </View>
+  );
+}
+
+/** Círculo con las iniciales de una persona. */
+export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
+  const initials = name.split(' ').slice(0, 2).map(part => part[0]).join('').toUpperCase();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: ACCENT.violet, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ fontFamily: FONT, color: '#FFFFFF', fontSize: size * 0.36, fontWeight: '700' }}>{initials}</Text>
     </View>
   );
 }
@@ -308,6 +357,7 @@ export function Button({
   loading,
   disabled,
   danger,
+  success,
   testID,
 }: {
   label: string;
@@ -317,9 +367,11 @@ export function Button({
   loading?: boolean;
   disabled?: boolean;
   danger?: boolean;
+  success?: boolean;
   testID?: string;
 }) {
-  const { c } = useUI();
+  const { c, tint } = useUI();
+  const red = tint(ACCENT.rose);
   const color = secondary ? (danger ? c.danger : c.secondary) : '#FFFFFF';
   return (
     <Pressable
@@ -337,9 +389,9 @@ export function Button({
         justifyContent: 'center',
         alignItems: 'center',
         gap: 9,
-        backgroundColor: secondary ? c.surface : danger ? ACCENT.rose : ACCENT.indigo,
+        backgroundColor: secondary ? (danger ? red.fill : c.surface) : danger ? ACCENT.rose : success ? ACCENT.emerald : ACCENT.indigo,
         borderWidth: secondary ? 1 : 0,
-        borderColor: c.border,
+        borderColor: danger ? red.line : c.border,
         opacity: disabled || loading ? 0.5 : pressed ? 0.8 : 1,
       })}
     >
@@ -352,49 +404,6 @@ export function Button({
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-export function Row({
-  icon: Icon,
-  title,
-  subtitle,
-  onPress,
-  trailing,
-}: {
-  icon: LucideIcon;
-  title: string;
-  subtitle?: string;
-  onPress?: () => void;
-  trailing?: React.ReactNode;
-}) {
-  const { c, s } = useUI();
-  const content = (
-    <>
-      <View style={s.icon}>
-        <Icon size={22} color={c.primary} />
-      </View>
-      <View style={s.flex}>
-        <Text style={[s.body, { fontWeight: '600' }]}>{title}</Text>
-        {subtitle ? <Text style={s.small}>{subtitle}</Text> : null}
-      </View>
-      {trailing ??
-        (onPress ? <ChevronRight size={19} color={c.muted} /> : null)}
-    </>
-  );
-  return onPress ? (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        s.row,
-        { minHeight: 60, opacity: pressed ? 0.6 : 1 },
-      ]}
-    >
-      {content}
-    </Pressable>
-  ) : (
-    <View style={[s.row, { minHeight: 60 }]}>{content}</View>
   );
 }
 

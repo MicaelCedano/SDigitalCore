@@ -5,6 +5,7 @@ import {
   getPendingRepairJobsAction,
   getRepairDashboardAction,
 } from "@/modules/reparaciones/actions/repairs";
+import { REPAIR_RATE_FALLBACK } from "@/modules/reparaciones/repair-rate";
 import { getUnlockRequestsAction } from "@/modules/desbloqueos/actions/unlocks";
 import { getInvoicesAction } from "@/modules/facturas/actions/invoice";
 import {
@@ -12,7 +13,7 @@ import {
   getRevisionBatchesAction,
 } from "@/modules/qc/actions/revision-batch";
 import { getWorkCenterData } from "@/modules/centro-trabajo/data";
-import { getCurrentWallet } from "@/modules/wallet/data";
+import { getAdminTeamWalletBalances, getCurrentWallet } from "@/modules/wallet/data";
 import { getBranchesAction } from "@/modules/configuracion/actions/branch";
 import {
   WORKSPACE_MODULES,
@@ -20,6 +21,7 @@ import {
   type WorkspaceField,
   type WorkspaceKey,
   type WorkspacePage,
+  type WorkspacePeople,
 } from "./workspace-contract";
 
 export const WORKSPACE_PERMISSIONS: Record<WorkspaceKey, string> = {
@@ -51,6 +53,38 @@ const money = (value: unknown) =>
   new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP" }).format(
     Number(value ?? 0)
   );
+const day = (value: unknown) =>
+  new Intl.DateTimeFormat("es-DO", { timeZone: "America/Santo_Domingo", dateStyle: "medium" }).format(
+    new Date(text(value))
+  );
+// Mismos nombres que el Centro de trabajo de la web.
+const PRIORITY: Record<string, string> = { LOW: "Baja", NORMAL: "Normal", HIGH: "Alta", URGENT: "Urgente" };
+const SOURCE: Record<string, string> = {
+  qc: "QC",
+  garantias: "Garantías",
+  almacen: "Almacén",
+  compras: "Compras",
+  pagos: "Pagos",
+  transferencias: "Transferencias",
+  administracion: "Administración",
+};
+const sourceName = (value: unknown) => SOURCE[text(value)] ?? text(value);
+const CLOSED = ["COMPLETED", "CANCELLED"];
+/** Personas de una tarea: las asignadas o, si no hay, la responsable. */
+const taskPeople = (task: Row): Row[] => {
+  const assigned = rows(task.assignees).map((item) => row(item.user));
+  return assigned.length ? assigned : task.assignee ? [row(task.assignee)] : [];
+};
+/** Lo que se pagaría hoy: la aprobación usa la tarifa vigente, no la del día del reporte. */
+const repairAmount = (job: Row) => {
+  const rates = row(job.technician).repairRates;
+  if (job.status !== "PENDING_PAYMENT" || !rates) return job.montoTotal;
+  const rate = rows(rates)[0];
+  return (
+    rows(job.items).filter((item) => item.resultado === "REPAIRED").length *
+    (rate?.activo ? Number(rate.montoPorReparacion) : REPAIR_RATE_FALLBACK)
+  );
+};
 const lines = (
   value: unknown,
   title: (item: Row) => string,
@@ -99,6 +133,7 @@ export async function readWorkspaceModule(
 ): Promise<WorkspacePage> {
   let entries: WorkspaceEntry[] = [];
   let metrics: WorkspaceField[] = [];
+  let people: WorkspacePeople | undefined;
   let total: number | undefined;
   let alreadyPaged = false;
   // These readers already search related records not present in the mobile summary.
@@ -166,6 +201,15 @@ export async function readWorkspaceModule(
         ),
       })
     );
+    const units = (item: Row) => rows(item.items).reduce((acc, line) => acc + Number(line.quantity || 1), 0);
+    entries.forEach((item, index) => item.fields.push(field("Unidades", `${rows(items[index].items).length} (${units(items[index])} uds)`)));
+    const count = (status: string) => items.filter((item) => item.status === status).length;
+    metrics = [
+      field("Total Recibos", items.length),
+      field("Completados", count("COMPLETED")),
+      field("Borradores Pendientes", count("DRAFT")),
+      field("Unidades Recibidas", `${items.reduce((acc, item) => acc + units(item), 0)} uds`),
+    ];
   } else if (key === "garantias") {
     const result = row(
       data(
@@ -212,7 +256,7 @@ export async function readWorkspaceModule(
     if (actor.roleCode === "ADMIN") {
       jobs = rows(data(await getPendingRepairJobsAction()));
       notice =
-        "Trabajos pendientes de pago, excluyendo tus propios trabajos. La aprobación se realiza en el sistema actual.";
+        "Trabajos pendientes de pago, sin incluir tus propios trabajos.";
     } else {
       const dashboard = row(
         row(
@@ -250,17 +294,18 @@ export async function readWorkspaceModule(
           subtitle: text(row(item.technician).name) || "Trabajo reportado",
           fields: [
             field("Equipos", rows(item.items).length),
-            field("Monto total", money(item.montoTotal)),
+            field("Monto total", money(repairAmount(item))),
             field("Observaciones", item.observaciones),
+            ...(row(item.technician).wallet
+              ? [field("Balance del wallet del técnico", money(row(row(item.technician).wallet).balance))]
+              : []),
           ],
-          lines: lines(
-            item.items,
-            (line) => text(line.modelo) || text(line.marca) || "Equipo",
-            (line) =>
-              `${text(line.imei)} · ${text(line.resultado)}\n${text(
-                line.problema
-              )}`
-          ),
+          lines: rows(item.items).map((line) => ({
+            title: text(line.modelo) || text(line.marca) || "Equipo",
+            subtitle: [line.cliente, line.problema].filter(Boolean).map(text).join(" · "),
+            imei: text(line.imei),
+            status: text(line.resultado),
+          })),
         })
       )
     );
@@ -284,10 +329,13 @@ export async function readWorkspaceModule(
           })),
       })
     );
+    // La web muestra primero las que esperan aprobación.
+    entries.sort((a, b) => Number(b.status === "PENDING_ADMIN") - Number(a.status === "PENDING_ADMIN"));
     notice =
       "Hasta 200 solicitudes recientes. Los técnicos solo consultan sus propias solicitudes.";
   } else if (key === "facturas") {
-    entries = rows(data(await getInvoicesAction(query))).map((item) =>
+    const items = rows(data(await getInvoicesAction(query)));
+    entries = items.map((item) =>
       entry(item, {
         title: text(item.invoiceNumber),
         code: text(item.ncf) || text(item.invoiceNumber),
@@ -312,6 +360,18 @@ export async function readWorkspaceModule(
         ),
       })
     );
+    const invoices = items.filter((item) => item.type === "FACTURA");
+    metrics = [
+      field("Total Facturas Emitidas", invoices.length),
+      field("Conduces de Entrega", `${items.filter((item) => item.type === "CONDUCE").length} conduces`),
+      field(
+        "Monto Total Facturado",
+        `RD$ ${invoices
+          .filter((item) => item.status !== "ANULADA")
+          .reduce((acc, item) => acc + Number(item.total || 0), 0)
+          .toLocaleString("es-DO")}`
+      ),
+    ];
     notice =
       "Últimos 100 documentos coincidentes. Los conduces muestran sus equipos sin importes de factura.";
   } else if (key === "qc") {
@@ -373,20 +433,26 @@ export async function readWorkspaceModule(
       entry(item, {
         title: text(item.title),
         code: text(item.sourceCode),
-        subtitle: text(item.sourceModule),
+        subtitle: sourceName(item.sourceModule),
         fields: [
           field("Descripción", item.description),
-          field("Prioridad", item.priority),
-          field("Responsable", row(item.assignee).name || "Sin asignar"),
+          field("Prioridad", PRIORITY[text(item.priority)] ?? item.priority),
           field(
-            "Vencimiento",
-            item.dueAt
-              ? new Intl.DateTimeFormat("es-DO", {
-                  timeZone: "America/Santo_Domingo",
-                  dateStyle: "medium",
-                }).format(new Date(text(item.dueAt)))
-              : "Sin fecha"
+            "Tipo",
+            item.kind === "AUTOMATIC"
+              ? "Acción automática"
+              : item.assignmentMode === "MULTIPLE"
+                ? "Tarea múltiple"
+                : "Tarea manual"
           ),
+          field(
+            "Colaboradores",
+            taskPeople(item).map((person) => text(person.name) || text(person.email)).join(", ") || "Disponible para el equipo"
+          ),
+          field("Vencimiento", item.dueAt ? day(item.dueAt) : "Sin fecha límite"),
+          ...(item.dueAt && new Date(text(item.dueAt)) < new Date() && !CLOSED.includes(text(item.status))
+            ? [field("Atrasada", "Sí")]
+            : []),
           field(
             "Avance",
             `${text(item.progressDone) || "0"} / ${
@@ -402,19 +468,72 @@ export async function readWorkspaceModule(
       })
     );
     metrics = [
-      field("Pendientes", result.metrics.action),
-      field("Vencidas", result.metrics.overdue),
+      field("Requieren mi acción", result.metrics.action),
+      field("Completadas hoy", result.metrics.completedToday),
+      field("Atrasadas", result.metrics.overdue),
     ];
+    // Como la web: solo tareas individuales en proceso, no el seguimiento global del lote.
+    const active = rows(result.tasks).filter(
+      (task) => task.status === "IN_PROGRESS" && task.sourceType !== "qc_revision_batch_global"
+    );
+    people = {
+      title: "En qué está trabajando cada persona",
+      subtitle: "Vista actual de las tareas individuales que están en proceso.",
+      badge: `${active.length} ${active.length === 1 ? "tarea activa" : "tareas activas"}`,
+      totals: [],
+      items: rows(result.activeUsers).map((user) => {
+        const own = active.filter(
+          (task) => taskPeople(task).some((person) => person.id === user.id) || row(task.assignee).id === user.id
+        );
+        return {
+          id: text(user.id),
+          name: text(user.name) || text(user.email),
+          detail: own.length ? "Trabajando ahora" : "Disponible",
+          role: "",
+          status: own.length ? "WORKING" : "AVAILABLE",
+          value: "",
+          lines: own.map((task) => ({
+            title: text(task.title),
+            subtitle: [sourceName(task.sourceModule), task.sourceCode].filter(Boolean).join(" · "),
+          })),
+        };
+      }),
+    };
     notice =
       "Hasta 100 tareas actuales y 50 históricas visibles para tu cuenta. Consulta sin sincronización ni escrituras.";
   } else if (key === "wallet") {
     const result = await getCurrentWallet({ provision: false });
     if (!result.schemaReady) throw new Error("Wallet no disponible.");
     const wallet = result.wallet;
+    if (actor.roleCode === "ADMIN") {
+      const team = await getAdminTeamWalletBalances();
+      people = {
+        title: "Saldo de QC y técnicos",
+        subtitle: "Consulta cuánto dinero tiene actualmente cada integrante en su Wallet.",
+        badge: "",
+        totals: [
+          field("Total QC", money(team.totals.qc)),
+          field("Total técnicos", money(team.totals.technicians)),
+          field("Total general", money(team.totals.all)),
+        ],
+        items: team.rows.map((member) => ({
+          id: member.id,
+          name: member.name,
+          detail: [member.role === "QC" ? "Control de Calidad" : "Técnico / Taller", member.username ? `@${member.username}` : ""]
+            .filter(Boolean)
+            .join(" · "),
+          role: member.role,
+          status: member.walletStatus ?? "NO_WALLET",
+          value: money(member.balance),
+          lines: [],
+        })),
+      };
+    }
     metrics = wallet
       ? [
           field("Saldo total", money(wallet.balance)),
           field("Titular", wallet.owner),
+          field("Estado", wallet.status),
         ]
       : [field("Wallet", "Todavía no tienes una wallet creada")];
     entries = wallet
@@ -493,7 +612,7 @@ export async function readWorkspaceModule(
         item.code,
         item.imei,
         ...item.fields.map((f) => f.value),
-        ...item.lines.flatMap((line) => [line.title, line.subtitle]),
+        ...item.lines.flatMap((line) => [line.title, line.subtitle, line.imei]),
       ].some((value) => value?.toLocaleLowerCase("es").includes(normalized))
     );
   }
@@ -506,6 +625,8 @@ export async function readWorkspaceModule(
     title: WORKSPACE_MODULES.find((module) => module.key === key)!.name,
     entries: alreadyPaged ? entries : entries.slice(start, start + 20),
     metrics,
+    // Es un resumen: solo hace falta en la primera página.
+    people: page === 1 ? people : undefined,
     page,
     hasMore,
     notice,

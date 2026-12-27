@@ -84,13 +84,23 @@ export type WorkspaceEntry = {
   date: string | null;
   imei?: string;
   fields: WorkspaceField[];
-  lines: { title: string; subtitle: string }[];
+  lines: WorkspaceLine[];
+};
+export type WorkspaceLine = { title: string; subtitle: string; imei?: string; status?: string };
+/** Resumen por persona: quién trabaja en qué, o el saldo de cada wallet. */
+export type WorkspacePeople = {
+  title: string;
+  subtitle: string;
+  badge: string;
+  totals: WorkspaceField[];
+  items: { id: string; name: string; detail: string; role: string; status: string; value: string; lines: { title: string; subtitle: string }[] }[];
 };
 export type WorkspacePage = {
   module: WorkspaceKey;
   title: string;
   entries: WorkspaceEntry[];
   metrics: WorkspaceField[];
+  people?: WorkspacePeople;
   page: number;
   hasMore: boolean;
   /** List limits inherited from existing business readers, never a global total. */

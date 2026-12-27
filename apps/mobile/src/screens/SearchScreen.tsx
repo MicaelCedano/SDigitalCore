@@ -2,11 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { ScanLine } from 'lucide-react-native';
-import { Button, Card, Screen, Skeleton, useUI } from '../design-system/ui';
+import { Button, Card, MONO, Screen, Skeleton, useUI } from '../design-system/ui';
 import { ErrorBox } from '../components/common';
 import { QcReviewDetails } from './QcReviewDetails';
 import { searchImei, type SearchResult } from '../api/endpoints';
 import { dateText } from '../format';
+import { statusLabel } from '../services/status';
 import { native } from '../native';
 import { errorText, scannedQuery } from '../services/native';
 import type { TabRoutes } from '../navigation/types';
@@ -127,9 +128,9 @@ export function SearchScreen() {
             </View>
             <Text style={s.heading}>{item.title}</Text>
             <Text selectable style={s.body}>
-              IMEI {item.imei}
+              IMEI <Text style={{ fontFamily: MONO }}>{item.imei}</Text>
             </Text>
-            <Text style={s.small}>{item.detail}</Text>
+            <Text style={s.small}>{item.detail.replace(/Estado: ([A-Z_]+)/, (_, value: string) => `Estado: ${statusLabel(value)}`)}</Text>
             {item.qcReview !== undefined ? (
               <QcReviewDetails review={item.qcReview} />
             ) : null}
